@@ -127,4 +127,49 @@ describe('BackupDeployTab (Issue #235)', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('deve iniciar o Device Flow do GitHub Backup e exibir o userCode sem reiniciar o timer em re-renders (Issue #237)', async () => {
+    vi.mocked(api.startBackupGithubDeviceFlow).mockResolvedValue({
+      success: true,
+      userCode: 'GHBK-2026',
+      verificationUri: 'https://github.com/login/device',
+      interval: 5
+    });
+
+    const { rerender } = render(
+      <BackupDeployTab
+        backupStatus={{
+          github: { authenticated: false },
+          vercel: { authenticated: true, username: 'gabs-backup-vc' },
+          ready: false,
+          deployedProjects: []
+        }}
+        onRefreshStatus={() => onRefreshStatus()}
+        onMessage={(m) => onMessage(m)}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('backup-gh-device-btn'));
+
+    await waitFor(() => {
+      expect(api.startBackupGithubDeviceFlow).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('GHBK-2026')).toBeInTheDocument();
+    });
+
+    // Simula re-render do pai (AuthModal) passando novas closures inline
+    rerender(
+      <BackupDeployTab
+        backupStatus={{
+          github: { authenticated: false },
+          vercel: { authenticated: true, username: 'gabs-backup-vc' },
+          ready: false,
+          deployedProjects: []
+        }}
+        onRefreshStatus={() => onRefreshStatus()}
+        onMessage={(m) => onMessage(m)}
+      />
+    );
+
+    expect(screen.getByText('GHBK-2026')).toBeInTheDocument();
+  });
 });

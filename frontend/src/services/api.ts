@@ -405,7 +405,7 @@ export const api = {
     return res.json();
   },
 
-  async pollGithubDevice(): Promise<{ status: string; username?: string; error?: string }> {
+  async pollGithubDevice(): Promise<{ status: string; username?: string; interval?: number; error?: string }> {
     const res = await fetch(`${getApiBase()}/auth/github/device/poll`, { headers: authHeaders() });
     return res.json();
   },
@@ -483,7 +483,7 @@ export const api = {
     return res.json();
   },
 
-  async pollBackupGithubDevice(): Promise<{ status: string; username?: string; error?: string }> {
+  async pollBackupGithubDevice(): Promise<{ status: string; username?: string; interval?: number; error?: string }> {
     const res = await fetch(`${getApiBase()}/auth/backup-deploy/github/device/poll`, {
       headers: authHeaders()
     });
@@ -532,6 +532,7 @@ export const api = {
     status: string;
     username?: string;
     email?: string;
+    interval?: number;
     error?: string;
   }> {
     const res = await fetch(`${getApiBase()}/auth/backup-deploy/vercel/device/poll`, {

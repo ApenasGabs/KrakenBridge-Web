@@ -190,3 +190,83 @@ test('authRouter: endpoints /api/auth/backup-deploy/* devem responder corretamen
     server.close();
   }
 });
+
+test('BackupDeployService.pollGithubToken deve aplicar throttling RFC 8628 e recuperar de slow_down sem loop infinito (Issue #237)', async () => {
+  const storageFile = path.join(tmpDir, `backup-slowdown-${randomUUID()}.json`);
+  const service = new BackupDeployService(storageFile);
+
+  const originalFetch = globalThis.fetch;
+  const originalDateNow = Date.now;
+  let fakeNow = 1_700_000_000_000;
+  let oauthCalls = 0;
+
+  try {
+    Date.now = () => fakeNow;
+
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u === 'https://github.com/login/device/code') {
+        return new Response(
+          JSON.stringify({
+            device_code: 'dev_code_237',
+            user_code: 'ABCD-1234',
+            verification_uri: 'https://github.com/login/device',
+            interval: 5,
+            expires_in: 900
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (u === 'https://github.com/login/oauth/access_token') {
+        oauthCalls += 1;
+        if (oauthCalls === 1) {
+          return new Response(
+            JSON.stringify({ error: 'slow_down', interval: 10 }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({ access_token: 'gho_recovered_after_slowdown' }),
+          { status: 200 }
+        );
+      }
+
+      if (u === 'https://api.github.com/user') {
+        return new Response(
+          JSON.stringify({ login: 'gabs-backup-237', name: 'Gabs 237' }),
+          { status: 200 }
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 200 });
+    };
+
+    const started = await service.startGithubDeviceFlow();
+    assert.equal(started.userCode, 'ABCD-1234');
+    assert.equal(started.interval, 5);
+
+    // 1º poll bate no GitHub e recebe slow_down com novo interval = 10s
+    const firstPoll = await service.pollGithubToken();
+    assert.equal(firstPoll.status, 'slow_down');
+    assert.equal(firstPoll.interval, 10);
+    assert.equal(oauthCalls, 1);
+
+    // 2º poll após apenas 5s (antes dos 10.5s exigidos) deve ser bloqueado localmente pelo throttle
+    fakeNow += 5000;
+    const throttledPoll = await service.pollGithubToken();
+    assert.equal(throttledPoll.status, 'pending');
+    assert.equal(throttledPoll.interval, 10);
+    assert.equal(oauthCalls, 1, 'Não deve chamar a API do GitHub durante a janela de throttle');
+
+    // 3º poll após completar a janela de 10.6s bate no GitHub e resgata o access_token com sucesso
+    fakeNow += 5600;
+    const finalPoll = await service.pollGithubToken();
+    assert.equal(finalPoll.status, 'success');
+    assert.equal(finalPoll.username, 'gabs-backup-237');
+    assert.equal(oauthCalls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    Date.now = originalDateNow;
+  }
+});

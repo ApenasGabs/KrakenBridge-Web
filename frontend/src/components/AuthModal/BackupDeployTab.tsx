@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { BackupDeployStatus, ProvisionBackupDeployResult } from '../../types';
 import { api } from '../../services/api';
 import {
@@ -48,6 +48,7 @@ export const BackupDeployTab: React.FC<BackupDeployTabProps> = ({
   const [ghUserCode, setGhUserCode] = useState('');
   const [ghVerifyUri, setGhVerifyUri] = useState('https://github.com/login/device');
   const [ghPolling, setGhPolling] = useState(false);
+  const [ghPollIntervalSec, setGhPollIntervalSec] = useState(5);
   const [ghPatInput, setGhPatInput] = useState('');
   const [ghCopied, setGhCopied] = useState(false);
 
@@ -56,6 +57,7 @@ export const BackupDeployTab: React.FC<BackupDeployTabProps> = ({
   const [vcVerifyUri, setVcVerifyUri] = useState('https://vercel.com/device');
   const [vcVerifyUriComplete, setVcVerifyUriComplete] = useState('');
   const [vcPolling, setVcPolling] = useState(false);
+  const [vcPollIntervalSec, setVcPollIntervalSec] = useState(5);
   const [vcPatInput, setVcPatInput] = useState('');
   const [vcCopied, setVcCopied] = useState(false);
 
@@ -69,61 +71,122 @@ export const BackupDeployTab: React.FC<BackupDeployTabProps> = ({
   const [provisioning, setProvisioning] = useState(false);
   const [provisionResult, setProvisionResult] = useState<ProvisionBackupDeployResult | null>(null);
 
-  // Polling GitHub Backup
+  const onRefreshStatusRef = useRef(onRefreshStatus);
+  const onMessageRef = useRef(onMessage);
+  useEffect(() => {
+    onRefreshStatusRef.current = onRefreshStatus;
+    onMessageRef.current = onMessage;
+  }, [onRefreshStatus, onMessage]);
+
+  // Polling GitHub Backup (RFC 8628 adaptive backoff)
   useEffect(() => {
     if (!ghPolling) return;
-    const timer = setInterval(async () => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let currentIntervalSec = Math.max(5, ghPollIntervalSec || 5);
+
+    const scheduleNext = (sec: number) => {
+      if (cancelled) return;
+      timer = setTimeout(runPoll, sec * 1000 + 400);
+    };
+
+    const runPoll = async () => {
+      if (cancelled) return;
       try {
         const poll = await api.pollBackupGithubDevice();
+        if (cancelled) return;
+
+        if (typeof poll.interval === 'number' && poll.interval > 0) {
+          currentIntervalSec = Math.max(5, poll.interval);
+        } else if (poll.status === 'slow_down') {
+          currentIntervalSec += 5;
+        }
+
         if (poll.status === 'success') {
           setGhPolling(false);
           setGhUserCode('');
-          onMessage({
+          onMessageRef.current({
             text: `GitHub Backup conectado com sucesso como @${poll.username || 'backup'}!`,
             type: 'success'
           });
-          onRefreshStatus();
+          onRefreshStatusRef.current();
+          return;
         } else if (poll.status === 'expired' || poll.status === 'denied' || poll.status === 'error') {
           setGhPolling(false);
-          onMessage({
+          onMessageRef.current({
             text: poll.error || 'Autenticação do GitHub Backup expirada ou recusada.',
             type: 'error'
           });
+          return;
         }
       } catch {
         // Ignora falha transitória de rede
       }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [ghPolling, onRefreshStatus, onMessage]);
+      scheduleNext(currentIntervalSec);
+    };
 
-  // Polling Vercel Backup
+    scheduleNext(currentIntervalSec);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [ghPolling, ghPollIntervalSec]);
+
+  // Polling Vercel Backup (RFC 8628 adaptive backoff)
   useEffect(() => {
     if (!vcPolling) return;
-    const timer = setInterval(async () => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let currentIntervalSec = Math.max(5, vcPollIntervalSec || 5);
+
+    const scheduleNext = (sec: number) => {
+      if (cancelled) return;
+      timer = setTimeout(runPoll, sec * 1000 + 400);
+    };
+
+    const runPoll = async () => {
+      if (cancelled) return;
       try {
         const poll = await api.pollBackupVercelDevice();
+        if (cancelled) return;
+
+        if (typeof poll.interval === 'number' && poll.interval > 0) {
+          currentIntervalSec = Math.max(5, poll.interval);
+        } else if (poll.status === 'slow_down') {
+          currentIntervalSec += 5;
+        }
+
         if (poll.status === 'success') {
           setVcPolling(false);
           setVcUserCode('');
-          onMessage({
+          onMessageRef.current({
             text: `Vercel Backup conectada com sucesso como @${poll.username || poll.email || 'backup'}!`,
             type: 'success'
           });
-          onRefreshStatus();
+          onRefreshStatusRef.current();
+          return;
         } else if (poll.status === 'expired' || poll.status === 'denied' || poll.status === 'error') {
           setVcPolling(false);
-          onMessage({
+          onMessageRef.current({
             text: poll.error || 'Autenticação da Vercel Backup expirada ou recusada.',
             type: 'error'
           });
+          return;
         }
       } catch {
         // Ignora falha transitória de rede
       }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [vcPolling, onRefreshStatus, onMessage]);
+      scheduleNext(currentIntervalSec);
+    };
+
+    scheduleNext(currentIntervalSec);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [vcPolling, vcPollIntervalSec]);
 
   const copyText = (text: string, setCopied: (v: boolean) => void) => {
     if (!text) return;
@@ -145,6 +208,7 @@ export const BackupDeployTab: React.FC<BackupDeployTabProps> = ({
       if (res.success && res.userCode) {
         setGhUserCode(res.userCode);
         setGhVerifyUri(res.verificationUri || 'https://github.com/login/device');
+        setGhPollIntervalSec(Math.max(5, res.interval || 5));
         setGhPolling(true);
         onMessage({
           text: 'Código gerado para o GitHub Backup! Autorize no navegador com a conta secundária.',
@@ -214,6 +278,7 @@ export const BackupDeployTab: React.FC<BackupDeployTabProps> = ({
           res.verificationUriComplete ||
             `https://vercel.com/oauth/device?user_code=${encodeURIComponent(res.userCode)}`
         );
+        setVcPollIntervalSec(Math.max(5, res.interval || 5));
         setVcPolling(true);
         onMessage({
           text: 'Código gerado para a Vercel Backup! Autorize no navegador com a conta secundária.',
