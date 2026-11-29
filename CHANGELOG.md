@@ -5,6 +5,13 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.56.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.55.0...v1.56.0) (2026-11-29)
+
+### ✨ Features
+
+* **deploy:** slot de Conta Backup (GitHub + Vercel) com fork sync e deploy automatizado (Refs [#235](https://github.com/ApenasGabs/KrakenBridge-Web/issues/235)) ([ef32787](https://github.com/ApenasGabs/KrakenBridge-Web/commit/ef3278710e8ef6e2e4c9e6f11c8357ed5f0fdfdf))
+* **deploy:** slot de Conta Backup (GitHub + Vercel) com fork sync e deploy automatizado (Refs [#235](https://github.com/ApenasGabs/KrakenBridge-Web/issues/235)) ([#236](https://github.com/ApenasGabs/KrakenBridge-Web/issues/236)) ([a065a94](https://github.com/ApenasGabs/KrakenBridge-Web/commit/a065a94c4f04ae06de8c5e5add88d66d796c707d))
+
 ## [1.55.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.54.0...v1.55.0) (2026-11-25)
 
 ### ✨ Features
