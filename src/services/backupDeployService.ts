@@ -87,6 +87,8 @@ interface GithubPendingSession {
   verification_uri: string;
   interval: number;
   expires_at: number;
+  next_poll_at?: number;
+  in_flight?: boolean;
 }
 
 interface VercelPendingSession {
@@ -96,6 +98,8 @@ interface VercelPendingSession {
   verification_uri_complete: string;
   interval: number;
   expires_at: number;
+  next_poll_at?: number;
+  in_flight?: boolean;
 }
 
 export interface ProvisionBackupDeployInput {
@@ -320,12 +324,15 @@ export class BackupDeployService {
       interval?: number;
     };
 
+    const interval = data.interval || 5;
     this.ghPendingSession = {
       device_code: data.device_code,
       user_code: data.user_code,
       verification_uri: data.verification_uri || 'https://github.com/login/device',
-      interval: data.interval || 5,
-      expires_at: Date.now() + (data.expires_in || 900) * 1000
+      interval,
+      expires_at: Date.now() + (data.expires_in || 900) * 1000,
+      next_poll_at: 0,
+      in_flight: false
     };
 
     return {
@@ -338,6 +345,7 @@ export class BackupDeployService {
   async pollGithubToken(): Promise<{
     status: 'pending' | 'slow_down' | 'expired' | 'denied' | 'error' | 'success' | 'no_session';
     username?: string;
+    interval?: number;
     error?: string;
   }> {
     if (!this.ghPendingSession) {
@@ -349,6 +357,17 @@ export class BackupDeployService {
       return { status: 'expired', error: 'Código expirado. Inicie novamente.' };
     }
 
+    // RFC 8628 Seção 3.5: Protege contra chamadas concorrentes ou antes da janela mínima exigida pelo GitHub
+    if (
+      this.ghPendingSession.in_flight ||
+      (this.ghPendingSession.next_poll_at && Date.now() < this.ghPendingSession.next_poll_at)
+    ) {
+      return { status: 'pending', interval: this.ghPendingSession.interval };
+    }
+
+    const session = this.ghPendingSession;
+    session.in_flight = true;
+
     try {
       const response = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
@@ -358,7 +377,7 @@ export class BackupDeployService {
         },
         body: JSON.stringify({
           client_id: GITHUB_CLIENT_ID,
-          device_code: this.ghPendingSession.device_code,
+          device_code: session.device_code,
           grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
         })
       });
@@ -367,11 +386,26 @@ export class BackupDeployService {
         error?: string;
         error_description?: string;
         access_token?: string;
+        interval?: number;
       };
 
       if (data.error) {
-        if (data.error === 'authorization_pending') return { status: 'pending' };
-        if (data.error === 'slow_down') return { status: 'slow_down' };
+        if (data.error === 'authorization_pending') {
+          if (typeof data.interval === 'number' && data.interval > 0) {
+            session.interval = data.interval;
+          }
+          session.next_poll_at = Date.now() + session.interval * 1000 + 300;
+          return { status: 'pending', interval: session.interval };
+        }
+        if (data.error === 'slow_down') {
+          const nextInterval =
+            typeof data.interval === 'number' && data.interval > session.interval
+              ? data.interval
+              : session.interval + 5;
+          session.interval = nextInterval;
+          session.next_poll_at = Date.now() + nextInterval * 1000 + 500;
+          return { status: 'slow_down', interval: nextInterval };
+        }
         if (data.error === 'expired_token') {
           this.ghPendingSession = null;
           return { status: 'expired', error: 'Código expirado no GitHub.' };
@@ -389,9 +423,12 @@ export class BackupDeployService {
         return { status: 'success', username: saved.username };
       }
 
-      return { status: 'pending' };
+      session.next_poll_at = Date.now() + session.interval * 1000 + 300;
+      return { status: 'pending', interval: session.interval };
     } catch (err) {
       return { status: 'error', error: (err as Error).message };
+    } finally {
+      session.in_flight = false;
     }
   }
 
@@ -492,7 +529,9 @@ export class BackupDeployService {
         data.verification_uri_complete ||
         `https://vercel.com/oauth/device?user_code=${encodeURIComponent(data.user_code)}`,
       interval: data.interval || 5,
-      expires_at: Date.now() + (data.expires_in || 600) * 1000
+      expires_at: Date.now() + (data.expires_in || 600) * 1000,
+      next_poll_at: 0,
+      in_flight: false
     };
 
     return {
@@ -507,6 +546,7 @@ export class BackupDeployService {
     status: 'pending' | 'slow_down' | 'expired' | 'denied' | 'error' | 'success' | 'no_session';
     username?: string;
     email?: string;
+    interval?: number;
     error?: string;
   }> {
     if (!this.vcPendingSession) {
@@ -517,6 +557,16 @@ export class BackupDeployService {
       this.vcPendingSession = null;
       return { status: 'expired', error: 'Código expirado. Inicie novamente.' };
     }
+
+    if (
+      this.vcPendingSession.in_flight ||
+      (this.vcPendingSession.next_poll_at && Date.now() < this.vcPendingSession.next_poll_at)
+    ) {
+      return { status: 'pending', interval: this.vcPendingSession.interval };
+    }
+
+    const session = this.vcPendingSession;
+    session.in_flight = true;
 
     try {
       const response = await fetch('https://api.vercel.com/login/oauth/token', {
@@ -529,7 +579,7 @@ export class BackupDeployService {
         body: new URLSearchParams({
           client_id: VERCEL_CLIENT_ID,
           grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-          device_code: this.vcPendingSession.device_code
+          device_code: session.device_code
         })
       });
 
@@ -537,11 +587,26 @@ export class BackupDeployService {
         error?: string;
         error_description?: string;
         access_token?: string;
+        interval?: number;
       };
 
       if (data.error) {
-        if (data.error === 'authorization_pending') return { status: 'pending' };
-        if (data.error === 'slow_down') return { status: 'slow_down' };
+        if (data.error === 'authorization_pending') {
+          if (typeof data.interval === 'number' && data.interval > 0) {
+            session.interval = data.interval;
+          }
+          session.next_poll_at = Date.now() + session.interval * 1000 + 300;
+          return { status: 'pending', interval: session.interval };
+        }
+        if (data.error === 'slow_down') {
+          const nextInterval =
+            typeof data.interval === 'number' && data.interval > session.interval
+              ? data.interval
+              : session.interval + 5;
+          session.interval = nextInterval;
+          session.next_poll_at = Date.now() + nextInterval * 1000 + 500;
+          return { status: 'slow_down', interval: nextInterval };
+        }
         if (data.error === 'expired_token') {
           this.vcPendingSession = null;
           return { status: 'expired', error: 'Código expirado na Vercel.' };
@@ -559,9 +624,12 @@ export class BackupDeployService {
         return { status: 'success', username: saved.username, email: saved.email };
       }
 
-      return { status: 'pending' };
+      session.next_poll_at = Date.now() + session.interval * 1000 + 300;
+      return { status: 'pending', interval: session.interval };
     } catch (err) {
       return { status: 'error', error: (err as Error).message };
+    } finally {
+      session.in_flight = false;
     }
   }
 

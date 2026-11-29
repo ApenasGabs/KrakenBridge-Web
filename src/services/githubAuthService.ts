@@ -17,6 +17,8 @@ export interface GithubPendingSession {
   verification_uri: string;
   interval: number;
   expires_at: number;
+  next_poll_at?: number;
+  in_flight?: boolean;
 }
 
 export interface GithubDeviceFlowResult {
@@ -28,6 +30,7 @@ export interface GithubDeviceFlowResult {
 export interface GithubPollResult {
   status: 'pending' | 'slow_down' | 'expired' | 'denied' | 'error' | 'success' | 'no_session';
   username?: string;
+  interval?: number;
   error?: string;
 }
 
@@ -96,7 +99,9 @@ class GithubAuthService {
         user_code: data.user_code,
         verification_uri: data.verification_uri || 'https://github.com/login/device',
         interval: data.interval || 5,
-        expires_at: Date.now() + (data.expires_in || 900) * 1000
+        expires_at: Date.now() + (data.expires_in || 900) * 1000,
+        next_poll_at: 0,
+        in_flight: false
       };
 
       return {
@@ -123,6 +128,16 @@ class GithubAuthService {
       return { status: 'expired', error: 'Código expirado. Por favor, tente novamente.' };
     }
 
+    if (
+      this.pendingSession.in_flight ||
+      (this.pendingSession.next_poll_at && Date.now() < this.pendingSession.next_poll_at)
+    ) {
+      return { status: 'pending', interval: this.pendingSession.interval };
+    }
+
+    const session = this.pendingSession;
+    session.in_flight = true;
+
     try {
       const response = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
@@ -132,7 +147,7 @@ class GithubAuthService {
         },
         body: JSON.stringify({
           client_id: CLIENT_ID,
-          device_code: this.pendingSession.device_code,
+          device_code: session.device_code,
           grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
         })
       });
@@ -141,14 +156,25 @@ class GithubAuthService {
         error?: string;
         error_description?: string;
         access_token?: string;
+        interval?: number;
       };
 
       if (data.error) {
         if (data.error === 'authorization_pending') {
-          return { status: 'pending' };
+          if (typeof data.interval === 'number' && data.interval > 0) {
+            session.interval = data.interval;
+          }
+          session.next_poll_at = Date.now() + session.interval * 1000 + 300;
+          return { status: 'pending', interval: session.interval };
         }
         if (data.error === 'slow_down') {
-          return { status: 'slow_down' };
+          const nextInterval =
+            typeof data.interval === 'number' && data.interval > session.interval
+              ? data.interval
+              : session.interval + 5;
+          session.interval = nextInterval;
+          session.next_poll_at = Date.now() + nextInterval * 1000 + 500;
+          return { status: 'slow_down', interval: nextInterval };
         }
         if (data.error === 'expired_token') {
           this.pendingSession = null;
@@ -183,10 +209,13 @@ class GithubAuthService {
         return { status: 'success', username };
       }
 
-      return { status: 'pending' };
+      session.next_poll_at = Date.now() + session.interval * 1000 + 300;
+      return { status: 'pending', interval: session.interval };
     } catch (err) {
       console.error('[GithubAuthService] Erro pollToken:', err);
       return { status: 'error', error: (err as Error).message };
+    } finally {
+      session.in_flight = false;
     }
   }
 

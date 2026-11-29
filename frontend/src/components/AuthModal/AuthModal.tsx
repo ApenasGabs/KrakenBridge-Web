@@ -97,12 +97,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   }, [isOpen]);
 
-  // Polling automático enquanto ghPolling estiver ativo
+  // Polling automático enquanto ghPolling estiver ativo (com backoff RFC 8628 para slow_down)
   useEffect(() => {
     if (!ghPolling) return;
-    const interval = setInterval(async () => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let currentIntervalSec = 5;
+
+    const scheduleNext = (sec: number) => {
+      if (cancelled) return;
+      timer = setTimeout(runPoll, sec * 1000 + 400);
+    };
+
+    const runPoll = async () => {
+      if (cancelled) return;
       try {
         const poll = await api.pollGithubDevice();
+        if (cancelled) return;
+
+        if (typeof poll.interval === 'number' && poll.interval > 0) {
+          currentIntervalSec = Math.max(5, poll.interval);
+        } else if (poll.status === 'slow_down') {
+          currentIntervalSec += 5;
+        }
+
         if (poll.status === 'success') {
           setGhPolling(false);
           setMessage({
@@ -110,16 +128,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type: 'success'
           });
           onRefreshStatus();
+          return;
         } else if (poll.status === 'expired' || poll.status === 'denied' || poll.status === 'error') {
           setGhPolling(false);
           setMessage({ text: poll.error || 'Autenticação expirada ou recusada.', type: 'error' });
+          return;
         }
       } catch {
         // Ignora erros temporários no polling
       }
-    }, 5000);
+      scheduleNext(currentIntervalSec);
+    };
 
-    return () => clearInterval(interval);
+    scheduleNext(currentIntervalSec);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [ghPolling, onRefreshStatus]);
 
   // Polling automático enquanto vcPolling estiver ativo
