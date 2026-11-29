@@ -126,6 +126,60 @@ export interface ClaudeAuthStatus {
   error?: string;
 }
 
+export interface BackupDeployedProjectRecord {
+  sourceRepo: string;
+  forkRepo: string;
+  forkUrl: string;
+  branch: string;
+  vercelProjectId: string;
+  vercelProjectName: string;
+  vercelOrgId: string;
+  productionUrl?: string;
+  workflowInstalled: boolean;
+  primaryVercelRemoved?: boolean;
+  envVarsCopied?: number;
+  lastSyncedAt: string;
+}
+
+export interface BackupDeployStatus {
+  github: GithubAuthStatus & { name?: string; email?: string; updatedAt?: string; error?: string };
+  vercel: VercelAuthStatus & { userId?: string; teamId?: string; updatedAt?: string };
+  ready: boolean;
+  deployedProjects: BackupDeployedProjectRecord[];
+}
+
+export interface ProvisionBackupDeployInput {
+  sourceRepo: string;
+  projectName?: string;
+  branch?: string;
+  installSyncWorkflow?: boolean;
+  copyEnvFromPrimaryVercel?: boolean;
+  primaryVercelProjectName?: string;
+  removePrimaryVercelProject?: boolean;
+  envVars?: Record<string, string>;
+}
+
+export interface ProvisionBackupDeployResult {
+  success: boolean;
+  error?: string;
+  sourceRepo: string;
+  forkRepo: string;
+  forkUrl: string;
+  branch: string;
+  vercelProjectId: string;
+  vercelProjectName: string;
+  vercelOrgId: string;
+  productionUrl: string;
+  workflowInstalled: boolean;
+  primaryVercelRemoved: boolean;
+  envVarsCopied: number;
+  steps: Array<{
+    step: string;
+    status: 'success' | 'skipped' | 'warning';
+    detail: string;
+  }>;
+}
+
 export interface AuthStatus {
   authenticated: boolean;
   email?: string;
@@ -138,6 +192,7 @@ export interface AuthStatus {
   github?: GithubAuthStatus;
   vercel?: VercelAuthStatus;
   cloudflare?: CloudflareAuthStatus;
+  backupDeploy?: BackupDeployStatus;
 }
 
 export type UpdateStage =

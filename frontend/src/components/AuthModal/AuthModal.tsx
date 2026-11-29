@@ -16,8 +16,10 @@ import {
   PlusCircle,
   Trash2,
   RefreshCw,
-  GitPullRequest
+  GitPullRequest,
+  ShieldCheck
 } from 'lucide-react';
+import { BackupDeployTab } from './BackupDeployTab';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -32,7 +34,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   status,
   onRefreshStatus
 }) => {
-  const [activeTab, setActiveTab] = useState<'accounts' | 'google' | 'claude' | 'github' | 'vercel' | 'cloudflare' | 'apikey' | 'ide'>('accounts');
+  const [activeTab, setActiveTab] = useState<'accounts' | 'google' | 'claude' | 'github' | 'vercel' | 'backup' | 'cloudflare' | 'apikey' | 'ide'>('accounts');
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
   const [switchingEmail, setSwitchingEmail] = useState<string | null>(null);
@@ -825,6 +827,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
           </button>
           <button
+            data-testid="auth-tab-backup"
+            onClick={() => setActiveTab('backup')}
+            className={`tab tab-sm flex-1 min-w-[125px] gap-1.5 ${activeTab === 'backup' ? 'tab-active font-medium' : ''}`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Conta Backup</span>
+            {status?.backupDeploy?.ready && (
+              <span className="badge badge-xs badge-success">OK</span>
+            )}
+          </button>
+          <button
             data-testid="auth-tab-cloudflare"
             onClick={() => setActiveTab('cloudflare')}
             className={`tab tab-sm flex-1 min-w-[100px] gap-1.5 ${activeTab === 'cloudflare' ? 'tab-active font-medium' : ''}`}
@@ -1286,6 +1299,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Atalho para o Slot de Conta Backup */}
+            <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+                <span className="text-[11px] text-base-content/80">
+                  Quer configurar a <strong>Conta Backup (GitHub Fork + Vercel Mirror)</strong>?
+                </span>
+              </div>
+              <button
+                data-testid="gh-open-backup-tab-btn"
+                onClick={() => setActiveTab('backup')}
+                className="btn btn-primary btn-xs shrink-0"
+              >
+                Abrir Conta Backup
+              </button>
+            </div>
           </div>
         )}
 
@@ -1431,7 +1461,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Atalho para o Slot de Conta Backup */}
+            <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+                <span className="text-[11px] text-base-content/80">
+                  Precisa publicar via <strong>Conta Backup (Fork + Vercel Mirror)</strong> sem gastar da sua cota?
+                </span>
+              </div>
+              <button
+                data-testid="gh-open-backup-tab-btn"
+                onClick={() => setActiveTab('backup')}
+                className="btn btn-primary btn-xs shrink-0"
+              >
+                Abrir Conta Backup
+              </button>
+            </div>
           </div>
+        )}
+
+        {/* Aba Conta Backup: GitHub Backup + Vercel Backup + Orquestrador de Fork/Deploy */}
+        {activeTab === 'backup' && (
+          <BackupDeployTab
+            backupStatus={status?.backupDeploy}
+            onRefreshStatus={onRefreshStatus}
+            onMessage={setMessage}
+          />
         )}
 
         {/* Aba Cloudflare & Wrangler CLI */}

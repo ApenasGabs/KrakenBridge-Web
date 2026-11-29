@@ -76,6 +76,8 @@ export interface OutOfBoxSetupConfig {
   };
   hasGithubToken: boolean;
   hasVercelToken: boolean;
+  hasBackupGithubToken?: boolean;
+  hasBackupVercelToken?: boolean;
   hasCloudflareToken?: boolean;
   autoProvisionTelemetry: boolean;
   telemetryDir: string;
@@ -101,6 +103,8 @@ export interface ApplySetupPayload {
   groqModel?: string;
   githubToken?: string;
   vercelToken?: string;
+  backupGithubToken?: string;
+  backupVercelToken?: string;
   cloudflareToken?: string;
   cloudflareAccountId?: string;
   autoProvisionTelemetry?: boolean;

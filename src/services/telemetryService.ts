@@ -13,6 +13,7 @@ import type {
 import { githubAuthService } from './githubAuthService.js';
 import { vercelAuthService } from './vercelAuthService.js';
 import { cloudflareAuthService } from './cloudflareAuthService.js';
+import { backupDeployService } from './backupDeployService.js';
 import { loadDotEnvFiles } from '../utils/envLoader.js';
 import { DEFAULT_GROQ_MODEL } from './promptRefinerService.js';
 
@@ -157,6 +158,16 @@ export class TelemetryService {
     }
     if (payload.vercelToken !== undefined && payload.vercelToken.trim()) {
       await vercelAuthService.saveToken(payload.vercelToken.trim()).catch(() => {});
+    }
+    if (payload.backupGithubToken !== undefined && payload.backupGithubToken.trim()) {
+      await backupDeployService.saveGithubToken(payload.backupGithubToken.trim()).catch((err: unknown) => {
+        console.warn('[TelemetryService] Falha ao salvar backupGithubToken:', (err as Error).message);
+      });
+    }
+    if (payload.backupVercelToken !== undefined && payload.backupVercelToken.trim()) {
+      await backupDeployService.saveVercelToken(payload.backupVercelToken.trim()).catch((err: unknown) => {
+        console.warn('[TelemetryService] Falha ao salvar backupVercelToken:', (err as Error).message);
+      });
     }
     if (payload.cloudflareToken !== undefined && payload.cloudflareToken.trim()) {
       await cloudflareAuthService.saveToken(payload.cloudflareToken.trim(), payload.cloudflareAccountId?.trim()).catch(() => {});
