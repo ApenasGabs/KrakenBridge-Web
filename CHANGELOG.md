@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.56.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.56.0...v1.56.1) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **auth:** aplicar throttling RFC 8628 e backoff adaptativo no Device Flow do GitHub (Refs [#237](https://github.com/ApenasGabs/KrakenBridge-Web/issues/237)) ([#238](https://github.com/ApenasGabs/KrakenBridge-Web/issues/238)) ([e1f0eb5](https://github.com/ApenasGabs/KrakenBridge-Web/commit/e1f0eb57f399e6d6cb4536f0964e4bcf78be0338))
+
 ## [1.56.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.55.0...v1.56.0) (2026-11-29)
 
 ### ✨ Features
