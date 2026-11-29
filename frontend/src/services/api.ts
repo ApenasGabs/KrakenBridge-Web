@@ -462,6 +462,118 @@ export const api = {
     return res.json();
   },
 
+  async getBackupDeployStatus(verify = false): Promise<import('../types').BackupDeployStatus> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/status${verify ? '?verify=true' : ''}`, {
+      headers: authHeaders()
+    });
+    return res.json();
+  },
+
+  async startBackupGithubDeviceFlow(): Promise<{
+    success: boolean;
+    userCode?: string;
+    verificationUri?: string;
+    interval?: number;
+    error?: string;
+  }> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/github/device/start`, {
+      method: 'POST',
+      headers: authHeaders()
+    });
+    return res.json();
+  },
+
+  async pollBackupGithubDevice(): Promise<{ status: string; username?: string; error?: string }> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/github/device/poll`, {
+      headers: authHeaders()
+    });
+    return res.json();
+  },
+
+  async saveBackupGithubToken(token: string): Promise<{
+    success: boolean;
+    username?: string;
+    name?: string;
+    email?: string;
+    error?: string;
+  }> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/github/token`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ token })
+    });
+    return res.json();
+  },
+
+  async logoutBackupGithub(): Promise<{ success: boolean; message?: string }> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/github/logout`, {
+      method: 'POST',
+      headers: authHeaders()
+    });
+    return res.json();
+  },
+
+  async startBackupVercelDeviceFlow(): Promise<{
+    success: boolean;
+    userCode?: string;
+    verificationUri?: string;
+    verificationUriComplete?: string;
+    interval?: number;
+    error?: string;
+  }> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/vercel/device/start`, {
+      method: 'POST',
+      headers: authHeaders()
+    });
+    return res.json();
+  },
+
+  async pollBackupVercelDevice(): Promise<{
+    status: string;
+    username?: string;
+    email?: string;
+    error?: string;
+  }> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/vercel/device/poll`, {
+      headers: authHeaders()
+    });
+    return res.json();
+  },
+
+  async saveBackupVercelToken(token: string, teamId?: string): Promise<{
+    success: boolean;
+    username?: string;
+    email?: string;
+    teamId?: string;
+    error?: string;
+  }> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/vercel/token`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ token, teamId })
+    });
+    return res.json();
+  },
+
+  async logoutBackupVercel(): Promise<{ success: boolean; message?: string }> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/vercel/logout`, {
+      method: 'POST',
+      headers: authHeaders()
+    });
+    return res.json();
+  },
+
+  async provisionBackupDeploy(
+    payload: import('../types').ProvisionBackupDeployInput
+  ): Promise<import('../types').ProvisionBackupDeployResult> {
+    const res = await fetch(`${getApiBase()}/auth/backup-deploy/provision`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    return res.json();
+  },
+
   async getCloudflareStatus(): Promise<CloudflareAuthStatus> {
     const res = await fetch(`${getApiBase()}/auth/cloudflare/status`, { headers: authHeaders() });
     return res.json();

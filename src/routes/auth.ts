@@ -9,6 +9,7 @@ import { githubAuthService } from '../services/githubAuthService.js';
 import { vercelAuthService } from '../services/vercelAuthService.js';
 import { cloudflareAuthService } from '../services/cloudflareAuthService.js';
 import { claudeAuthService } from '../services/claudeAuthService.js';
+import { backupDeployService } from '../services/backupDeployService.js';
 
 export const authRouter = Router();
 
@@ -102,6 +103,7 @@ authRouter.get('/status', async (_req: Request, res: Response) => {
   const vercelInfo = await vercelAuthService.getStatus();
   const cloudflareInfo = await cloudflareAuthService.getStatus();
   const claudeInfo = await claudeAuthService.getStatus();
+  const backupDeployInfo = await backupDeployService.getStatus(false);
 
   res.json({
     authenticated: isAuth,
@@ -115,6 +117,7 @@ authRouter.get('/status', async (_req: Request, res: Response) => {
     vercel: vercelInfo,
     cloudflare: cloudflareInfo,
     claude: claudeInfo,
+    backupDeploy: backupDeployInfo,
     aider: { hasKey: !!process.env.OPENAI_API_KEY }
   });
 });
@@ -739,6 +742,136 @@ authRouter.post('/cloudflare/logout', async (_req: Request, res: Response) => {
     res.json({ success: true, message: 'Cloudflare desconectada com sucesso.' });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// =========================================================
+// ENDPOINTS CONTA BACKUP DE DEPLOY (GITHUB + VERCEL MIRROR)
+// =========================================================
+
+authRouter.get('/backup-deploy/status', async (req: Request, res: Response) => {
+  try {
+    const verify = req.query.verify === 'true';
+    const status = await backupDeployService.getStatus(verify);
+    res.json(status);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+authRouter.post('/backup-deploy/github/device/start', async (_req: Request, res: Response) => {
+  try {
+    const data = await backupDeployService.startGithubDeviceFlow();
+    res.json({
+      success: true,
+      userCode: data.userCode,
+      verificationUri: data.verificationUri,
+      interval: data.interval
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: (err as Error).message });
+  }
+});
+
+authRouter.get('/backup-deploy/github/device/poll', async (_req: Request, res: Response) => {
+  try {
+    const result = await backupDeployService.pollGithubToken();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ status: 'error', error: (err as Error).message });
+  }
+});
+
+authRouter.post('/backup-deploy/github/token', async (req: Request, res: Response) => {
+  try {
+    const { token } = req.body || {};
+    if (!token) return res.status(400).json({ error: 'Token do GitHub Backup não informado.' });
+    const result = await backupDeployService.saveGithubToken(String(token));
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+authRouter.post('/backup-deploy/github/logout', async (_req: Request, res: Response) => {
+  try {
+    await backupDeployService.logoutGithub();
+    res.json({ success: true, message: 'GitHub Backup desconectado com sucesso.' });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+authRouter.post('/backup-deploy/vercel/device/start', async (_req: Request, res: Response) => {
+  try {
+    const data = await backupDeployService.startVercelDeviceFlow();
+    res.json({
+      success: true,
+      userCode: data.userCode,
+      verificationUri: data.verificationUri,
+      verificationUriComplete: data.verificationUriComplete,
+      interval: data.interval
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: (err as Error).message });
+  }
+});
+
+authRouter.get('/backup-deploy/vercel/device/poll', async (_req: Request, res: Response) => {
+  try {
+    const result = await backupDeployService.pollVercelToken();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ status: 'error', error: (err as Error).message });
+  }
+});
+
+authRouter.post('/backup-deploy/vercel/token', async (req: Request, res: Response) => {
+  try {
+    const { token, teamId } = req.body || {};
+    if (!token) return res.status(400).json({ error: 'Token da Vercel Backup não informado.' });
+    const result = await backupDeployService.saveVercelToken(
+      String(token),
+      teamId ? String(teamId) : undefined
+    );
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+authRouter.post('/backup-deploy/vercel/logout', async (_req: Request, res: Response) => {
+  try {
+    await backupDeployService.logoutVercel();
+    res.json({ success: true, message: 'Vercel Backup desconectada com sucesso.' });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+authRouter.post('/backup-deploy/provision', async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const result = await backupDeployService.provisionProject({
+      sourceRepo: String(body.sourceRepo || ''),
+      projectName: body.projectName ? String(body.projectName) : undefined,
+      branch: body.branch ? String(body.branch) : undefined,
+      installSyncWorkflow:
+        body.installSyncWorkflow !== undefined ? Boolean(body.installSyncWorkflow) : true,
+      copyEnvFromPrimaryVercel:
+        body.copyEnvFromPrimaryVercel !== undefined ? Boolean(body.copyEnvFromPrimaryVercel) : true,
+      primaryVercelProjectName: body.primaryVercelProjectName
+        ? String(body.primaryVercelProjectName)
+        : undefined,
+      removePrimaryVercelProject: Boolean(body.removePrimaryVercelProject),
+      envVars:
+        body.envVars && typeof body.envVars === 'object'
+          ? (body.envVars as Record<string, string>)
+          : undefined
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ success: false, error: (err as Error).message });
   }
 });
 
