@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.56.2](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.56.1...v1.56.2) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* **mcp:** provisionar code-review-graph 2.4.0 persistente e detectar executável ausente (Closes [#225](https://github.com/ApenasGabs/KrakenBridge-Web/issues/225)) ([#239](https://github.com/ApenasGabs/KrakenBridge-Web/issues/239)) ([a8d3fe7](https://github.com/ApenasGabs/KrakenBridge-Web/commit/a8d3fe7f3c29e9bb04c4f727b561c6db0f18a592))
+
 ## [1.56.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.56.0...v1.56.1) (2026-11-29)
 
 ### 🐛 Bug Fixes
