@@ -16,10 +16,11 @@ export interface McpConfigFile {
 export interface McpServerItem {
   name: string;
   type: string;
-  status: 'enabled' | 'disabled';
+  status: 'enabled' | 'disabled' | 'error';
   commandOrUrl: string;
   authStatus: 'authenticated' | 'unauthenticated' | 'none';
   url?: string;
+  error?: string;
 }
 
 export interface McpAuthUrlResponse {

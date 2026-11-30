@@ -12,6 +12,9 @@ const DEFAULT_ANYTYPE_CLI_PATH = '/workspace/anytype-mcp/bin/cli.mjs';
 const DEFAULT_ANYTYPE_BASE_URL = 'http://192.168.31.5:31009';
 const DEFAULT_AI_MEMORY_URL = 'http://192.168.31.5:49374/mcp?flavor=claude';
 const DEFAULT_AI_MEMORY_TOKEN_FILE = '/DATA/AppData/ai-memory/auth-tokens/default';
+const DEFAULT_CRG_PYTHON_PATH = '/workspace/.local/share/uv/tools/code-review-graph/bin/python';
+const DEFAULT_CRG_HOME = '/workspace/.code-review-graph';
+const DEFAULT_CRG_CWD = '/workspace';
 
 export interface AnytypeProvisionResult {
   cliExists: boolean;
@@ -24,14 +27,24 @@ export interface AiMemoryProvisionResult {
   claudeConfigUpdated: boolean;
 }
 
+export interface CodeReviewGraphProvisionResult {
+  executableExists: boolean;
+  mcpConfigUpdated: boolean;
+  claudeConfigUpdated: boolean;
+}
+
 export interface ClaudeCoreMcpProvisionResult {
   anytype: AnytypeProvisionResult;
   aiMemory: AiMemoryProvisionResult;
+  codeReviewGraph?: CodeReviewGraphProvisionResult;
 }
 
 const getConfigPath = (): string => process.env.MCP_CONFIG_PATH || '/root/.gemini/config/mcp_config.json';
 
 const getAnytypeCliPath = (): string => process.env.ANYTYPE_MCP_CLI_PATH || DEFAULT_ANYTYPE_CLI_PATH;
+
+const getCodeReviewGraphPythonPath = (): string =>
+  process.env.CODE_REVIEW_GRAPH_PYTHON_PATH || DEFAULT_CRG_PYTHON_PATH;
 
 const getClaudeUserConfigPath = (): string => {
   if (process.env.CLAUDE_USER_CONFIG_FILE) return process.env.CLAUDE_USER_CONFIG_FILE;
@@ -278,6 +291,122 @@ export const upsertAiMemoryInClaudeConfig = (
   };
 };
 
+const resolveCodeReviewGraphEnv = (existingEnv?: Record<string, string>): Record<string, string> => ({
+  CRG_HOME: process.env.CRG_HOME?.trim() || existingEnv?.CRG_HOME?.trim() || DEFAULT_CRG_HOME,
+  PATH:
+    existingEnv?.PATH?.trim() ||
+    '/workspace/.local/bin:/paperclip/.gemini/antigravity-cli/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+  GIT_CONFIG_COUNT: existingEnv?.GIT_CONFIG_COUNT?.trim() || '1',
+  GIT_CONFIG_KEY_0: existingEnv?.GIT_CONFIG_KEY_0?.trim() || 'safe.directory',
+  GIT_CONFIG_VALUE_0: existingEnv?.GIT_CONFIG_VALUE_0?.trim() || '*'
+});
+
+/**
+ * Mescla a entrada do servidor MCP `code-review-graph` (stdio) em um objeto `.claude.json`
+ * preservando configurações existentes.
+ */
+export const upsertCodeReviewGraphInClaudeConfig = (
+  config: Record<string, unknown>,
+  pythonPath: string,
+  desiredEnv: Record<string, string>
+): { nextConfig: Record<string, unknown>; changed: boolean } => {
+  const existingServers = isPlainRecord(config.mcpServers) ? { ...config.mcpServers } : {};
+  const existingEntry = existingServers['code-review-graph'];
+  const desiredArgs = ['-m', 'code_review_graph', 'serve'];
+
+  if (!isPlainRecord(existingEntry)) {
+    existingServers['code-review-graph'] = {
+      type: 'stdio',
+      command: pythonPath,
+      args: desiredArgs,
+      env: { ...desiredEnv }
+    };
+    return {
+      nextConfig: { ...config, mcpServers: existingServers },
+      changed: true
+    };
+  }
+
+  let entryChanged = false;
+  const nextEntry: Record<string, unknown> = { ...existingEntry };
+
+  if (!nextEntry.type) {
+    nextEntry.type = 'stdio';
+    entryChanged = true;
+  }
+  if (typeof nextEntry.command !== 'string' || !nextEntry.command.trim() || !fsSync.existsSync(nextEntry.command.trim())) {
+    if (nextEntry.command !== pythonPath) {
+      nextEntry.command = pythonPath;
+      entryChanged = true;
+    }
+  }
+  if (!Array.isArray(nextEntry.args) || nextEntry.args.length === 0) {
+    nextEntry.args = desiredArgs;
+    entryChanged = true;
+  }
+
+  const currentEnv = isPlainRecord(nextEntry.env) ? { ...nextEntry.env } : {};
+  for (const [k, v] of Object.entries(desiredEnv)) {
+    if (!currentEnv[k] && v) {
+      currentEnv[k] = v;
+      entryChanged = true;
+    }
+  }
+
+  if (!entryChanged) {
+    return { nextConfig: config, changed: false };
+  }
+
+  nextEntry.env = currentEnv;
+  existingServers['code-review-graph'] = nextEntry;
+  return {
+    nextConfig: { ...config, mcpServers: existingServers },
+    changed: true
+  };
+};
+
+/**
+ * Verifica se o comando stdio de um servidor MCP existe e é acessível.
+ * Para caminhos absolutos (ou relativos com separador de diretório), valida no filesystem.
+ * Para binários simples (ex.: `node`, `npx`, `python3`), procura nos diretórios do `PATH`.
+ */
+export const validateStdioExecutable = (
+  command: string | undefined,
+  customEnv?: Record<string, string>
+): { valid: boolean; executablePath?: string; error?: string } => {
+  const rawCommand = command?.trim() || '';
+  if (!rawCommand) {
+    return { valid: false, error: 'Comando executável não configurado para servidor stdio' };
+  }
+
+  const executable = rawCommand.split(/\s+/)[0];
+  if (executable.includes('/') || executable.includes(path.sep)) {
+    if (fsSync.existsSync(executable)) {
+      return { valid: true, executablePath: executable };
+    }
+    return {
+      valid: false,
+      executablePath: executable,
+      error: `Executável inexistente no container: ${executable}`
+    };
+  }
+
+  const rawPath = customEnv?.PATH || process.env.PATH || '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+  const pathDirs = rawPath.split(path.delimiter).filter(Boolean);
+  for (const dir of pathDirs) {
+    const candidate = path.join(dir, executable);
+    if (fsSync.existsSync(candidate)) {
+      return { valid: true, executablePath: candidate };
+    }
+  }
+
+  return {
+    valid: false,
+    executablePath: executable,
+    error: `Executável não encontrado no PATH: ${executable}`
+  };
+};
+
 const updateClaudeUserConfigFile = async (
   claudeUserConfigPath: string,
   updater: (current: Record<string, unknown>) => { nextConfig: Record<string, unknown>; changed: boolean },
@@ -394,13 +523,20 @@ class McpService {
             const conf = mcpServers[name] || {};
             const isHttp = parts[1] === 'http' || !!conf.serverUrl || !!conf.url;
             const hasAuth = !!(conf.headers?.Authorization || conf.env?.SUPABASE_ACCESS_TOKEN || conf.token);
+            const commandOrUrl = parts.slice(3).join(' ');
+            const rawStatus: 'enabled' | 'disabled' = parts[2] === 'enabled' ? 'enabled' : 'disabled';
+            const execCheck =
+              !isHttp && rawStatus === 'enabled'
+                ? validateStdioExecutable(conf.command || parts[3], conf.env)
+                : { valid: true };
 
             servers.push({
               name,
               type: parts[1],
-              status: parts[2] === 'enabled' ? 'enabled' : 'disabled',
-              commandOrUrl: parts.slice(3).join(' '),
-              authStatus: hasAuth ? 'authenticated' : (isHttp ? 'unauthenticated' : 'none')
+              status: !execCheck.valid ? 'error' : rawStatus,
+              commandOrUrl,
+              authStatus: hasAuth ? 'authenticated' : (isHttp ? 'unauthenticated' : 'none'),
+              ...(execCheck.error ? { error: execCheck.error } : {})
             });
           }
         }
@@ -413,13 +549,20 @@ class McpService {
       servers = Object.entries(mcpServers).map(([name, conf]) => {
         const isHttp = !!(conf.serverUrl || conf.url);
         const hasAuth = !!(conf.headers?.Authorization || conf.env?.SUPABASE_ACCESS_TOKEN || conf.token);
+        const isDisabled = conf.disabled === true;
+        const commandOrUrl = conf.serverUrl || conf.url || (conf.command ? `${conf.command} ${(conf.args || []).join(' ')}`.trim() : '');
+        const execCheck =
+          !isHttp && !isDisabled
+            ? validateStdioExecutable(conf.command, conf.env)
+            : { valid: true };
 
         return {
           name,
           type: isHttp ? 'http' : 'stdio',
-          status: 'enabled',
-          commandOrUrl: conf.serverUrl || conf.url || (conf.command ? `${conf.command} ${(conf.args || []).join(' ')}` : ''),
-          authStatus: hasAuth ? 'authenticated' : (isHttp ? 'unauthenticated' : 'none')
+          status: isDisabled ? 'disabled' : (!execCheck.valid ? 'error' : 'enabled'),
+          commandOrUrl,
+          authStatus: hasAuth ? 'authenticated' : (isHttp ? 'unauthenticated' : 'none'),
+          ...(execCheck.error ? { error: execCheck.error } : {})
         };
       });
     }
@@ -638,13 +781,67 @@ class McpService {
   }
 
   /**
-   * Provisiona os servidores MCP essenciais do Homelab (`anytype` e `ai-memory`)
+   * Garante que o servidor MCP `code-review-graph` (stdio) esteja configurado em
+   * `mcp_config.json` e sincronizado nos arquivos `.claude.json` do Claude Code
+   * quando o executável Python do `code-review-graph` estiver presente no container.
+   */
+  async ensureCodeReviewGraphMcpServer(): Promise<CodeReviewGraphProvisionResult> {
+    const pythonPath = getCodeReviewGraphPythonPath();
+    if (!fsSync.existsSync(pythonPath)) {
+      return { executableExists: false, mcpConfigUpdated: false, claudeConfigUpdated: false };
+    }
+
+    const mcpConfig = await this.readConfig();
+    if (!mcpConfig.mcpServers) mcpConfig.mcpServers = {};
+
+    const existingCrg = mcpConfig.mcpServers['code-review-graph'];
+    const desiredEnv = resolveCodeReviewGraphEnv(existingCrg?.env);
+    const desiredArgs = ['-m', 'code_review_graph', 'serve'];
+    let mcpConfigUpdated = false;
+
+    if (!existingCrg) {
+      mcpConfig.mcpServers['code-review-graph'] = {
+        command: pythonPath,
+        args: desiredArgs,
+        cwd: process.env.WORKSPACE_DIR || DEFAULT_CRG_CWD,
+        disabled: false,
+        env: { ...desiredEnv }
+      };
+      await this.writeConfig(mcpConfig);
+      mcpConfigUpdated = true;
+    } else if (!existingCrg.command || !fsSync.existsSync(existingCrg.command)) {
+      existingCrg.command = pythonPath;
+      if (!Array.isArray(existingCrg.args) || existingCrg.args.length === 0) {
+        existingCrg.args = desiredArgs;
+      }
+      existingCrg.env = { ...desiredEnv, ...(existingCrg.env || {}) };
+      await this.writeConfig(mcpConfig);
+      mcpConfigUpdated = true;
+    }
+
+    const claudePaths = await getClaudeUserConfigPaths();
+    let claudeConfigUpdated = false;
+    for (const claudeUserConfigPath of claudePaths) {
+      const updated = await updateClaudeUserConfigFile(
+        claudeUserConfigPath,
+        (claudeObj) => upsertCodeReviewGraphInClaudeConfig(claudeObj, pythonPath, desiredEnv),
+        'code-review-graph'
+      );
+      if (updated) claudeConfigUpdated = true;
+    }
+
+    return { executableExists: true, mcpConfigUpdated, claudeConfigUpdated };
+  }
+
+  /**
+   * Provisiona os servidores MCP essenciais do Homelab (`anytype`, `ai-memory` e `code-review-graph`)
    * para o Claude Code (tanto `~/.claude.json` quanto `$CLAUDE_CONFIG_DIR/.claude.json`).
    */
   async ensureClaudeCoreMcpServers(): Promise<ClaudeCoreMcpProvisionResult> {
     const anytype = await this.ensureAnytypeMcpServer();
     const aiMemory = await this.ensureAiMemoryMcpServer();
-    return { anytype, aiMemory };
+    const codeReviewGraph = await this.ensureCodeReviewGraphMcpServer();
+    return { anytype, aiMemory, codeReviewGraph };
   }
 }
 

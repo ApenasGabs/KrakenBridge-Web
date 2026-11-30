@@ -15,6 +15,8 @@ import {
   mcpService,
   upsertAnytypeInClaudeConfig,
   upsertAiMemoryInClaudeConfig,
+  upsertCodeReviewGraphInClaudeConfig,
+  validateStdioExecutable,
   normalizeAiMemoryUrlForClaude
 } from '../dist-server/services/mcpService.js';
 import { ensureClaudeJsonSymlink, claudeAuthService } from '../dist-server/services/claudeAuthService.js';
@@ -499,5 +501,58 @@ test('claude mcp get (com CLAUDE_CONFIG_DIR): anytype e ai-memory reportam Conne
   } finally {
     await new Promise((resolve) => mockServer.close(resolve));
     await fs.rm(tmpHome, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('validateStdioExecutable e mcpService.list: executável ausente reporta status error em vez de apenas enabled (#225)', async () => {
+  const tmpDir = path.join(os.tmpdir(), `mcp-crg-status-${randomUUID()}`);
+  await fs.mkdir(tmpDir, { recursive: true });
+  const mcpConfigPath = path.join(tmpDir, 'mcp_config.json');
+  const missingPython = path.join(tmpDir, 'missing', 'bin', 'python');
+  const existingPython = path.join(tmpDir, 'python');
+  await fs.writeFile(existingPython, '#!/usr/bin/env python3\n', { encoding: 'utf8', mode: 0o755 });
+
+  assert.equal(validateStdioExecutable(missingPython).valid, false);
+  assert.match(validateStdioExecutable(missingPython).error || '', /Executável inexistente/);
+  assert.equal(validateStdioExecutable(existingPython).valid, true);
+
+  await fs.writeFile(
+    mcpConfigPath,
+    JSON.stringify({
+      mcpServers: {
+        'code-review-graph': {
+          command: missingPython,
+          args: ['-m', 'code_review_graph', 'serve'],
+          disabled: false
+        }
+      }
+    }),
+    'utf8'
+  );
+
+  try {
+    await withIsolatedEnv(
+      {
+        MCP_CONFIG_PATH: mcpConfigPath,
+        PATH: '/nonexistent-bin'
+      },
+      async () => {
+        const list = await mcpService.list();
+        const crg = list.find((s) => s.name === 'code-review-graph');
+        assert.ok(crg);
+        assert.equal(crg.status, 'error');
+        assert.match(crg.error || '', /Executável inexistente/);
+      }
+    );
+
+    const upserted = upsertCodeReviewGraphInClaudeConfig(
+      {},
+      existingPython,
+      { CRG_HOME: '/workspace/.code-review-graph' }
+    );
+    assert.equal(upserted.changed, true);
+    assert.equal(upserted.nextConfig.mcpServers['code-review-graph'].command, existingPython);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 });
