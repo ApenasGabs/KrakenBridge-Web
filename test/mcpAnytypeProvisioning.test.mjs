@@ -110,7 +110,7 @@ test('mcpService.ensureAnytypeMcpServer: sincroniza anytype em ~/.claude.json e 
       }
     );
   } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
 
@@ -152,7 +152,7 @@ test('mcpService.ensureAnytypeMcpServer: cria entrada em mcp_config.json quando 
       }
     );
   } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
 
@@ -205,7 +205,7 @@ test('mcpService.ensureAnytypeMcpServer: nunca sobrescreve ~/.claude.json com JS
       OPENAPI_MCP_HEADERS: '{"Authorization":"Bearer abc"}'
     });
   } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
 
@@ -271,7 +271,7 @@ test('claudeAuthService + mcpService: symlink /root/.claude.json -> /DATA/.claud
       }
     );
   } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
 
@@ -419,7 +419,7 @@ test('mcpService.ensureClaudeCoreMcpServers: sincroniza anytype e ai-memory em ~
     assert.equal(upserted.changed, true);
     assert.equal(upserted.nextConfig.mcpServers['ai-memory'].headers.Authorization, 'Bearer injected-token');
   } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
 
@@ -553,6 +553,6 @@ test('validateStdioExecutable e mcpService.list: executável ausente reporta sta
     assert.equal(upserted.changed, true);
     assert.equal(upserted.nextConfig.mcpServers['code-review-graph'].command, existingPython);
   } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });

@@ -331,6 +331,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                         {isError ? 'Erro' : isEnabled ? 'Ativo' : 'Desativado'}
                       </span>
                       <input
+                        data-testid={`mcp-toggle-${server.name}`}
                         type="checkbox"
                         checked={isEnabled || isError}
                         disabled={toggling === server.name}
