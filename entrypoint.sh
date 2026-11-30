@@ -31,6 +31,24 @@ fi
 ln -sf /app/bin/agy /usr/local/bin/agy 2>/dev/null || true
 ln -sf /app/bin/ai-memory /usr/local/bin/ai-memory 2>/dev/null || true
 
+# Garantir instalação persistente e versão fixada do MCP code-review-graph (2.4.0) no volume /workspace
+CRG_VERSION="${CODE_REVIEW_GRAPH_VERSION:-2.4.0}"
+CRG_PYTHON_BIN="$WORKSPACE_DIR/.local/share/uv/tools/code-review-graph/bin/python"
+mkdir -p "$WORKSPACE_DIR/.code-review-graph" "$WORKSPACE_DIR/.local/bin"
+if [ ! -x "$CRG_PYTHON_BIN" ]; then
+  UV_BIN="$(command -v uv || echo "$WORKSPACE_DIR/.local/bin/uv")"
+  if [ -x "$UV_BIN" ]; then
+    echo "📦 Provisionando MCP code-review-graph==$CRG_VERSION em $WORKSPACE_DIR/.local/share/uv/tools..."
+    UV_TOOL_DIR="$WORKSPACE_DIR/.local/share/uv/tools" \
+    UV_TOOL_BIN_DIR="$WORKSPACE_DIR/.local/bin" \
+    UV_PYTHON_INSTALL_DIR="$WORKSPACE_DIR/.local/share/uv/python" \
+    UV_CACHE_DIR="$WORKSPACE_DIR/.local/share/uv/cache" \
+    "$UV_BIN" tool install --python 3.12 "code-review-graph==$CRG_VERSION" || true
+  fi
+fi
+ln -sf "$WORKSPACE_DIR/.local/share/uv/tools/code-review-graph/bin/code-review-graph" /usr/local/bin/code-review-graph 2>/dev/null || true
+ln -sf "$WORKSPACE_DIR/.local/share/uv/tools/code-review-graph/bin/crg-daemon" /usr/local/bin/crg-daemon 2>/dev/null || true
+
 echo "=========================================="
 echo "🦑 Iniciando KrakenBridge Web (ZimaOS)"
 echo "📂 Workspace: $WORKSPACE_DIR"

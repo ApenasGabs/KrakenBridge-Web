@@ -478,9 +478,10 @@ export interface QuotaStats {
 export interface McpServer {
   name: string;
   type: string;
-  status: 'enabled' | 'disabled';
+  status: 'enabled' | 'disabled' | 'error';
   commandOrUrl?: string;
   authStatus?: 'authenticated' | 'unauthenticated' | 'none';
+  error?: string;
 }
 
 export interface SlashCommand {

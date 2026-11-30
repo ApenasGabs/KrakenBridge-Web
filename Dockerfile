@@ -30,6 +30,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Configurar Git para aceitar diretórios montados sem erro de dubious ownership
 RUN git config --global --add safe.directory "*"
 
+# Instalar uv (Astral) para provisionamento reproduzível de ferramentas Python MCP (code-review-graph==2.4.0)
+RUN curl -LsSf https://astral.sh/uv/install.sh | UV_INSTALL_DIR="/usr/local/bin" sh
+
 # Diretório da aplicação
 WORKDIR /app
 

@@ -54,11 +54,11 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
   }, [isOpen, fetchServers]);
 
   const handleToggle = async (server: McpServer) => {
-    const nextState = server.status !== 'enabled';
+    const nextState = server.status === 'disabled';
     try {
       setToggling(server.name);
       await api.toggleMcpServer(server.name, nextState);
-      setServers(prev => prev.map(s => s.name === server.name ? { ...s, status: nextState ? 'enabled' : 'disabled' } : s));
+      await fetchServers();
     } catch (err) {
       console.error('Falha ao alternar MCP:', err);
     } finally {
@@ -262,6 +262,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
           ) : (
             servers.map((server) => {
               const isEnabled = server.status === 'enabled';
+              const isError = server.status === 'error';
               const isHttp = server.type === 'http' || !!(server.commandOrUrl && server.commandOrUrl.startsWith('http'));
               const isAuth = server.authStatus === 'authenticated';
               const needsAuth = server.authStatus === 'unauthenticated' || (!isAuth && (server.name.toLowerCase() === 'supabase' || isHttp));
@@ -270,15 +271,17 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                 <div
                   key={server.name}
                   className={`p-3.5 rounded-xl border transition-all ${
-                    isEnabled 
-                      ? 'bg-base-200/50 border-base-300 hover:border-primary/40' 
-                      : 'bg-base-200/20 border-base-300/40 opacity-60'
+                    isError
+                      ? 'bg-error/5 border-error/40 hover:border-error/60'
+                      : isEnabled 
+                        ? 'bg-base-200/50 border-base-300 hover:border-primary/40' 
+                        : 'bg-base-200/20 border-base-300/40 opacity-60'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3 mb-2">
                     <div className="flex items-center gap-2">
-                      <div className={`p-1.5 rounded-lg ${isHttp ? 'bg-info/10 text-info' : 'bg-secondary/10 text-secondary'}`}>
-                        {isHttp ? <Globe className="w-4 h-4" /> : <Terminal className="w-4 h-4" />}
+                      <div className={`p-1.5 rounded-lg ${isError ? 'bg-error/10 text-error' : isHttp ? 'bg-info/10 text-info' : 'bg-secondary/10 text-secondary'}`}>
+                        {isError ? <AlertCircle className="w-4 h-4" /> : isHttp ? <Globe className="w-4 h-4" /> : <Terminal className="w-4 h-4" />}
                       </div>
                       <div>
                         <div className="font-semibold text-xs flex items-center gap-1.5 text-base-content">
@@ -286,6 +289,11 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                           <span className="badge badge-xs badge-outline font-mono">
                             {server.type}
                           </span>
+                          {isError && (
+                            <span className="badge badge-xs badge-error gap-1 text-[10px]">
+                              <AlertCircle className="w-2.5 h-2.5" /> Erro
+                            </span>
+                          )}
                           {isAuth && (
                             <span className="badge badge-xs badge-success gap-1 text-[10px]">
                               <Key className="w-2.5 h-2.5" /> Conectado
@@ -318,20 +326,32 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                         </button>
                       )}
 
-                      <span className={`text-[11px] font-medium flex items-center gap-1 ${isEnabled ? 'text-success' : 'text-base-content/40'}`}>
-                        {isEnabled ? <CheckCircle className="w-3 h-3" /> : <PowerOff className="w-3 h-3" />}
-                        {isEnabled ? 'Ativo' : 'Desativado'}
+                      <span className={`text-[11px] font-medium flex items-center gap-1 ${isError ? 'text-error' : isEnabled ? 'text-success' : 'text-base-content/40'}`}>
+                        {isError ? <AlertCircle className="w-3 h-3" /> : isEnabled ? <CheckCircle className="w-3 h-3" /> : <PowerOff className="w-3 h-3" />}
+                        {isError ? 'Erro' : isEnabled ? 'Ativo' : 'Desativado'}
                       </span>
                       <input
+                        data-testid={`mcp-toggle-${server.name}`}
                         type="checkbox"
-                        checked={isEnabled}
+                        checked={isEnabled || isError}
                         disabled={toggling === server.name}
                         onChange={() => handleToggle(server)}
                         className="toggle toggle-primary toggle-sm"
-                        title={isEnabled ? "Desabilitar servidor" : "Habilitar servidor"}
+                        title={isEnabled || isError ? "Desabilitar servidor" : "Habilitar servidor"}
                       />
                     </div>
                   </div>
+
+                  {/* Alerta de Erro do Servidor (ex: executável ausente) */}
+                  {server.error && (
+                    <div
+                      data-testid={`mcp-server-error-${server.name}`}
+                      className="mb-2 px-2.5 py-1.5 rounded-lg bg-error/10 border border-error/30 text-error text-[11px] flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{server.error}</span>
+                    </div>
+                  )}
 
                   {/* Comando ou URL */}
                   {server.commandOrUrl && (

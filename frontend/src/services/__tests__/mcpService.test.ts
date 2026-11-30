@@ -87,4 +87,60 @@ describe('McpService - SQLite MCP Provisioning (Issue #48)', () => {
       delete process.env.ANYTYPE_API_BASE_URL;
     }
   });
+
+  it('deve marcar servidor stdio com status error quando o executável configurado não existir no container (#225)', async () => {
+    const missingBin = path.join(testRoot, 'inexistente', 'bin', 'python');
+    await mcpService.writeConfig({
+      mcpServers: {
+        'code-review-graph': {
+          command: missingBin,
+          args: ['-m', 'code_review_graph', 'serve'],
+          disabled: false
+        },
+        'ai-memory': {
+          url: 'http://192.168.31.5:49374/mcp?flavor=gemini',
+          headers: { Authorization: 'Bearer tok' },
+          disabled: false
+        }
+      }
+    });
+
+    const servers = await mcpService.list();
+    const crg = servers.find((s) => s.name === 'code-review-graph');
+    expect(crg).toBeDefined();
+    expect(crg?.status).toBe('error');
+    expect(crg?.error).toContain(missingBin);
+  });
+
+  it('deve provisionar code-review-graph em mcp_config.json e ~/.claude.json quando o executável existir (#225)', async () => {
+    const fakePythonPath = path.join(testRoot, 'python');
+    const claudeJsonPath = path.join(testRoot, '.claude.json');
+    fs.writeFileSync(fakePythonPath, '#!/usr/bin/env python3\n', { encoding: 'utf8', mode: 0o755 });
+
+    process.env.CODE_REVIEW_GRAPH_PYTHON_PATH = fakePythonPath;
+    process.env.CLAUDE_USER_CONFIG_FILE = claudeJsonPath;
+
+    try {
+      const res = await mcpService.ensureCodeReviewGraphMcpServer();
+      expect(res.executableExists).toBe(true);
+      expect(res.mcpConfigUpdated).toBe(true);
+      expect(res.claudeConfigUpdated).toBe(true);
+
+      const mcpConfig = await mcpService.readConfig();
+      expect(mcpConfig.mcpServers?.['code-review-graph']?.command).toBe(fakePythonPath);
+      expect(mcpConfig.mcpServers?.['code-review-graph']?.args).toEqual(['-m', 'code_review_graph', 'serve']);
+
+      const claudeConfig = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8'));
+      expect(claudeConfig.mcpServers?.['code-review-graph']?.command).toBe(fakePythonPath);
+      expect(claudeConfig.mcpServers?.['code-review-graph']?.args).toEqual(['-m', 'code_review_graph', 'serve']);
+
+      const servers = await mcpService.list();
+      const crg = servers.find((s) => s.name === 'code-review-graph');
+      expect(crg?.status).toBe('enabled');
+      expect(crg?.error).toBeUndefined();
+    } finally {
+      delete process.env.CODE_REVIEW_GRAPH_PYTHON_PATH;
+      delete process.env.CLAUDE_USER_CONFIG_FILE;
+    }
+  });
 });
