@@ -38,15 +38,18 @@ test('Guardião: todo parado', () => {
   assert.equal(reason(todo({ updatedAt: ago(10) }), [agent(F1)]), null);
   assert.equal(reason(todo(), [agent(F1, 'running')]), null);
   assert.equal(reason(todo(), [agent(F1, 'paused'), agent(F2)]), 'todo_agent_unavailable');
+  assert.equal(reason(todo({ assigneeAgentId: S1 }), [agent(S1, 'paused'), agent(S2)]), 'todo_agent_unavailable');
   assert.equal(reason(todo({ assigneeAgentId: null })), 'todo_unassigned');
   assert.equal(reason(todo({ originKind: 'routine_execution', originId: GUARDIAN_ROUTINE_ID }), [agent(F1)]), null);
 });
 
-test('Guardião: URLs de PR e modo padrão', () => {
+test('Guardião: URLs de PR e modo padrão ativo', () => {
   const url = 'https://github.com/ApenasGabs/querovagas/pull/42';
   assert.deepEqual(extractPrUrls(`(${url}) ${url} https://github.com/outro/x/pull/1`), [url]);
-  assert.equal(parseGuardianMode(undefined), 'shadow');
-  assert.equal(parseGuardianMode('ACTIVE?'), 'shadow');
+  assert.equal(parseGuardianMode(undefined), 'active');
+  assert.equal(parseGuardianMode('ACTIVE?'), 'active');
+  assert.equal(parseGuardianMode(' SHADOW '), 'shadow');
+  assert.equal(parseGuardianMode('off'), 'off');
   assert.equal(parseGuardianMode('active'), 'active');
 });
 
@@ -109,4 +112,46 @@ test('Guardião: falha do GitHub fica como não verificada', async t => {
   const service = make();
   await service.tick();
   assert.deepEqual(service.getReport().report.unverified, ['APE-1']);
+});
+
+test('Guardião: lê PAPERCLIP_GUARDIAN_MODE e DATA_DIR após carregamento tardio de .env', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guardian-env-'));
+  const prevMode = process.env.PAPERCLIP_GUARDIAN_MODE;
+  const prevDataDir = process.env.DATA_DIR;
+  const originalFetch = globalThis.fetch;
+  delete process.env.PAPERCLIP_GUARDIAN_MODE;
+  delete process.env.DATA_DIR;
+
+  t.after(() => {
+    if (prevMode === undefined) delete process.env.PAPERCLIP_GUARDIAN_MODE;
+    else process.env.PAPERCLIP_GUARDIAN_MODE = prevMode;
+    if (prevDataDir === undefined) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = prevDataDir;
+    globalThis.fetch = originalFetch;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const posts = [];
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === 'POST') { posts.push(url); return new Response('{}', { status: 202 }); }
+    const issues = [issue({ assigneeAgentId: F1, description: 'https://github.com/ApenasGabs/a/pull/1' })];
+    return Response.json(url.includes('/issues?') ? issues : url.endsWith('/agents') ? [agent(F1)] : []);
+  };
+
+  const service = new PaperclipGuardianService({
+    paperclipUrl: 'http://x',
+    companyId: 'c',
+    apiToken: 'k',
+    now: () => NOW,
+    lookupPr: async () => 'OPEN'
+  });
+  assert.equal(service.getReport().mode, 'active');
+
+  process.env.PAPERCLIP_GUARDIAN_MODE = 'shadow';
+  process.env.DATA_DIR = dir;
+  await service.tick();
+  assert.equal(service.getReport().mode, 'shadow');
+  assert.equal(service.getReport().report.action, 'would_wake');
+  assert.equal(posts.length, 0);
+  assert.ok(fs.existsSync(path.join(dir, 'paperclip_guardian.json')));
 });

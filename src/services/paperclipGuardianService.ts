@@ -16,6 +16,7 @@ export const WORKER_POOLS = [
   ['a3471ae0-64bf-4d79-8acf-bd23755ea4e5', '8fec2469-c8d8-4b93-bfb2-a91d536befc9'],
   ['0e78f373-d5f2-47d8-9efb-f7211ed931ad', 'f078e615-2e6d-4a26-8c2d-73800f5181d1']
 ];
+const TODO_POOLS = [...WORKER_POOLS, SENTINEL_POOL];
 
 const SENTINEL_IDLE_MS = 5 * MINUTE_MS;
 const TODO_STALE_MS = 15 * MINUTE_MS;
@@ -103,7 +104,7 @@ export const findStuckIssues = (
       if (!agentId) return 'todo_unassigned';
       if (isIdle(agentId)) return 'todo_stale';
       const status = agentById.get(agentId)?.status;
-      const pool = WORKER_POOLS.find(ids => ids.includes(agentId)) ?? [];
+      const pool = TODO_POOLS.find(ids => ids.includes(agentId)) ?? [];
       return (status === 'paused' || status === 'error') && hasIdlePeer(pool, agentId) ? 'todo_agent_unavailable' : null;
     }
     return null;
@@ -134,35 +135,49 @@ export interface GuardianOptions {
   now?: () => number;
 }
 
-export const parseGuardianMode = (value: string | undefined): GuardianMode =>
-  value === 'active' || value === 'off' ? value : 'shadow';
+export const parseGuardianMode = (value: string | undefined): GuardianMode => {
+  const normalized = value?.trim().toLowerCase();
+  return normalized === 'shadow' || normalized === 'off' ? normalized : 'active';
+};
 
 /** Verifica a fila por código e só aciona a rotina com IA quando há trabalho (Issue #231). */
 export class PaperclipGuardianService {
-  private readonly mode: GuardianMode;
-  private readonly statePath: string;
   private readonly now: () => number;
   private readonly lookupPr: (url: string) => Promise<string>;
   private state: GuardianState = { lastWakeAt: 0, items: {}, history: [] };
+  private stateLoaded = false;
   private lastCheckAt = 0;
   private running = false;
   private report: GuardianReport | null = null;
 
   constructor(private readonly options: GuardianOptions) {
-    this.mode = options.mode ?? parseGuardianMode(process.env.PAPERCLIP_GUARDIAN_MODE);
-    this.statePath = options.statePath ?? path.join(process.env.DATA_DIR || path.resolve('data'), 'paperclip_guardian.json');
     this.now = options.now ?? Date.now;
     this.lookupPr = options.lookupPr ?? lookupGithubPr;
+  }
+
+  private getMode(): GuardianMode {
+    return this.options.mode ?? parseGuardianMode(process.env.PAPERCLIP_GUARDIAN_MODE);
+  }
+
+  private getStatePath(): string {
+    return this.options.statePath ?? path.join(process.env.DATA_DIR || path.resolve('data'), 'paperclip_guardian.json');
+  }
+
+  private ensureStateLoaded(): void {
+    if (this.stateLoaded) return;
+    this.stateLoaded = true;
     this.loadState();
   }
 
   public getReport(): { mode: GuardianMode; report: GuardianReport | null; history: GuardianDecision[] } {
-    return { mode: this.mode, report: this.report, history: [...this.state.history] };
+    this.ensureStateLoaded();
+    return { mode: this.getMode(), report: this.report, history: [...this.state.history] };
   }
 
   /** Chamado a cada polling; respeita o intervalo próprio e nunca lança. */
   public async tick(): Promise<void> {
-    if (this.mode === 'off' || this.running || this.now() - this.lastCheckAt < CHECK_INTERVAL_MS) return;
+    this.ensureStateLoaded();
+    if (this.getMode() === 'off' || this.running || this.now() - this.lastCheckAt < CHECK_INTERVAL_MS) return;
     this.running = true;
     this.lastCheckAt = this.now();
     try {
@@ -176,7 +191,7 @@ export class PaperclipGuardianService {
   }
 
   private emptyReport(): GuardianReport {
-    return { checkedAt: new Date(this.now()).toISOString(), mode: this.mode, checkedIssues: 0, findings: [], unverified: [], action: 'none' };
+    return { checkedAt: new Date(this.now()).toISOString(), mode: this.getMode(), checkedIssues: 0, findings: [], unverified: [], action: 'none' };
   }
 
   private async check(): Promise<GuardianReport> {
@@ -202,11 +217,12 @@ export class PaperclipGuardianService {
 
   private async handleFindings(findings: GuardianFinding[]): Promise<GuardianReport['action']> {
     const now = this.now();
+    const mode = this.getMode();
     const keyOf = (finding: GuardianFinding) => `${finding.issueId}:${finding.reason}`;
     const due = findings.filter(finding => now - (this.state.items[keyOf(finding)] ?? 0) >= ITEM_COOLDOWN_MS);
     if (due.length === 0 || now - this.state.lastWakeAt < MIN_WAKE_INTERVAL_MS) return 'cooldown';
 
-    if (this.mode === 'active') {
+    if (mode === 'active') {
       await this.request(`/api/routines/${GUARDIAN_ROUTINE_ID}/run`, {
         method: 'POST',
         body: JSON.stringify({ source: 'api', payload: { findings: due }, idempotencyKey: `guardian-${now}` })
@@ -215,10 +231,10 @@ export class PaperclipGuardianService {
     // Em sombra o estado também avança: o registro mostra quantas vezes a IA seria acordada.
     const items = Object.fromEntries(Object.entries(this.state.items).filter(([, at]) => now - at < ITEM_COOLDOWN_MS));
     for (const finding of due) items[keyOf(finding)] = now;
-    const decision: GuardianDecision = { at: new Date(now).toISOString(), mode: this.mode, findings: due };
+    const decision: GuardianDecision = { at: new Date(now).toISOString(), mode, findings: due };
     this.state = { lastWakeAt: now, items, history: [decision, ...this.state.history].slice(0, HISTORY_LIMIT) };
     this.saveState();
-    return this.mode === 'active' ? 'woken' : 'would_wake';
+    return mode === 'active' ? 'woken' : 'would_wake';
   }
 
   private async resolvePrState(issue: GuardianIssue): Promise<PrState> {
@@ -264,7 +280,7 @@ export class PaperclipGuardianService {
 
   private loadState(): void {
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.statePath, 'utf8')) as Partial<GuardianState>;
+      const parsed = JSON.parse(fs.readFileSync(this.getStatePath(), 'utf8')) as Partial<GuardianState>;
       this.state = {
         lastWakeAt: Number(parsed.lastWakeAt) || 0,
         items: parsed.items ?? {},
@@ -279,8 +295,9 @@ export class PaperclipGuardianService {
 
   private saveState(): void {
     try {
-      fs.mkdirSync(path.dirname(this.statePath), { recursive: true });
-      fs.writeFileSync(this.statePath, JSON.stringify(this.state));
+      const statePath = this.getStatePath();
+      fs.mkdirSync(path.dirname(statePath), { recursive: true });
+      fs.writeFileSync(statePath, JSON.stringify(this.state));
     } catch (err) {
       console.warn('[PaperclipGuardian] Falha ao salvar estado:', (err as Error).message);
     }
