@@ -74,4 +74,90 @@ describe('StatsDashboard - filtro por origem (#226)', () => {
     expect(row).toHaveTextContent('gemini-4-hydrogen-high');
     expect(row).toHaveTextContent(new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
   });
+
+  it('exibe Tempo Trabalhado com runs do Paperclip e atualiza subtítulo por origem (#232)', async () => {
+    vi.mocked(api.getQuotaStats).mockImplementation(async (source) =>
+      makeStats({
+        usageSource: source,
+        aggregates: {
+          totalRecordedTurns: 2,
+          activeDays: 1,
+          totalAgentTimeMs: 3660000,
+          totalTokensAllTime: 100,
+          totalInputTokens: 60,
+          totalOutputTokens: 40,
+          totalThinkingTokens: 0,
+          firstEventAt: null
+        }
+      })
+    );
+
+    renderDashboard();
+    expect(await screen.findByTestId('worked-time-value')).toHaveTextContent('1h 1m');
+    expect(screen.getByTestId('worked-time-subtitle')).toHaveTextContent('Sessões do Kraken e runs do Paperclip');
+
+    fireEvent.click(screen.getByTestId('usage-source-paperclip'));
+    await waitFor(() =>
+      expect(screen.getByTestId('worked-time-subtitle')).toHaveTextContent('Acumulado em runs do Paperclip')
+    );
+
+    fireEvent.click(screen.getByTestId('usage-source-kraken'));
+    await waitFor(() =>
+      expect(screen.getByTestId('worked-time-subtitle')).toHaveTextContent('Acumulado em sessões de agentes')
+    );
+  });
+
+  it('identifica modelo configurado quando o real não é informado na lista de execuções (#232)', async () => {
+    const empty = { totalTokens: 0, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, count: 0 };
+    vi.mocked(api.getQuotaStats).mockResolvedValue(makeStats({
+      tokens: {
+        hourly: empty,
+        daily: empty,
+        weekly: empty,
+        modelBreakdown: {},
+        totalRecordedTurns: 2,
+        recentTurns: [
+          {
+            id: 'paperclip-configured',
+            timestamp: '2026-11-25T05:15:00.000Z',
+            agent: 'Kraken Sentinel',
+            source: 'paperclip',
+            model: 'gemini-4-hydrogen-high',
+            modelSource: 'configured',
+            subproject: 'Paperclip (agentes)',
+            input_tokens: 10,
+            output_tokens: 5,
+            thinking_tokens: 0,
+            total_tokens: 15
+          },
+          {
+            id: 'paperclip-reported',
+            timestamp: '2026-11-25T05:10:00.000Z',
+            agent: 'Kraken Forge',
+            source: 'paperclip',
+            model: 'gemini-4-hydrogen-medium',
+            modelSource: 'reported',
+            subproject: 'Paperclip (agentes)',
+            input_tokens: 20,
+            output_tokens: 10,
+            thinking_tokens: 0,
+            total_tokens: 30
+          }
+        ]
+      }
+    }));
+
+    renderDashboard();
+    const configuredRow = (await screen.findByText('Kraken Sentinel')).closest('tr');
+    expect(configuredRow).toHaveTextContent('gemini-4-hydrogen-high');
+    expect(configuredRow).toHaveTextContent('Configurado');
+    expect(screen.getByTestId('model-source-configured-paperclip-configured')).toHaveAttribute(
+      'title',
+      'Modelo configurado no agente (a execução não informou o modelo real)'
+    );
+
+    const reportedRow = screen.getByText('Kraken Forge').closest('tr');
+    expect(reportedRow).toHaveTextContent('gemini-4-hydrogen-medium');
+    expect(reportedRow).not.toHaveTextContent('Configurado');
+  });
 });

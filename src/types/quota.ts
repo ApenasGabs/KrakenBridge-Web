@@ -135,6 +135,7 @@ export interface RouteByModelResponse {
 
 
 export type UsageSource = 'all' | 'kraken' | 'paperclip';
+export type ModelSource = 'reported' | 'configured' | 'unknown';
 
 /** Consumo agregado (dia + modelo) vindo de fora do histórico do Kraken */
 export interface ExternalUsageItem {
@@ -153,6 +154,7 @@ export interface ExternalTurn {
   timestamp: string;
   agent: string;
   model: string;
+  modelSource?: ModelSource;
   subproject: string;
   durationMs: number;
   input_tokens: number;
@@ -169,6 +171,7 @@ export interface ExternalUsageSnapshot {
   items: ExternalUsageItem[];
   windows: Record<'hourly' | 'daily' | 'weekly', ExternalUsageItem[]>;
   recentTurns: ExternalTurn[];
+  totalAgentTimeMs: number;
 }
 
 export interface StatsOptions {

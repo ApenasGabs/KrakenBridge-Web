@@ -475,7 +475,7 @@ class QuotaService {
     let totalInputTokens = 0;
     let totalOutputTokens = 0;
     let totalThinkingTokens = 0;
-    let totalAgentTimeMs = 0;
+    let totalAgentTimeMs = externalUsage?.totalAgentTimeMs ?? 0;
     let totalEstimatedCostUsd = 0;
     let unpricedTurnsCount = 0;
     let unpricedTokens = 0;
