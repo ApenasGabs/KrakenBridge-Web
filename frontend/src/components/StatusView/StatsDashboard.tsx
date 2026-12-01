@@ -280,11 +280,21 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
             <Clock className="w-4 h-4 text-warning" />
           </div>
           <div>
-            <div className="text-xl sm:text-2xl font-black text-base-content font-mono tracking-tight">
+            <div
+              data-testid="worked-time-value"
+              className="text-xl sm:text-2xl font-black text-base-content font-mono tracking-tight"
+            >
               {formatDuration(aggregates?.totalAgentTimeMs)}
             </div>
-            <div className="text-[10px] sm:text-[11px] text-base-content/60 mt-0.5">
-              {source === 'kraken' ? 'Acumulado em sessões de agentes' : 'Somente sessões do Kraken'}
+            <div
+              data-testid="worked-time-subtitle"
+              className="text-[10px] sm:text-[11px] text-base-content/60 mt-0.5"
+            >
+              {source === 'paperclip'
+                ? 'Acumulado em runs do Paperclip'
+                : source === 'all'
+                  ? 'Sessões do Kraken e runs do Paperclip'
+                  : 'Acumulado em sessões de agentes'}
             </div>
           </div>
         </div>
@@ -734,8 +744,21 @@ export const StatsDashboard: React.FC<StatsDashboardProps> = ({
                           <span className="ml-1 text-base-content/60">{turn.agent}</span>
                         )}
                       </td>
-                      <td className="text-base-content font-medium truncate max-w-[150px]">
-                        {turn.model}
+                      <td className="text-base-content font-medium max-w-[210px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate" title={turn.model}>
+                            {turn.model}
+                          </span>
+                          {turn.modelSource === 'configured' && (
+                            <span
+                              className="badge badge-xs badge-warning badge-outline text-[10px] shrink-0"
+                              title="Modelo configurado no agente (a execução não informou o modelo real)"
+                              data-testid={`model-source-configured-${turn.id}`}
+                            >
+                              Configurado
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="text-base-content/60">
                         {showWaterMetrics ? (

@@ -99,6 +99,7 @@ describe('Consumo do Paperclip no painel geral (#226)', () => {
     const [turn] = tokens.recentTurns;
     assert.equal(turn.agent, 'Kraken Sentinel');
     assert.equal(turn.model, 'gemini-4-hydrogen-high');
+    assert.equal(turn.modelSource, 'configured');
     assert.equal(turn.timestamp, run.startedAt);
   });
 
@@ -123,5 +124,119 @@ describe('Consumo do Paperclip no painel geral (#226)', () => {
     assert.equal(snapshot.available, true);
     assert.equal(snapshot.stale, true);
     assert.equal(snapshot.items.length, 1);
+  });
+
+  test('identifica origem do modelo (reported, configured, unknown) nas execuções do Paperclip (#232)', async () => {
+    const now = Date.now();
+    const baseRun = {
+      agentId: 'a1',
+      startedAt: new Date(now - 2000).toISOString(),
+      finishedAt: new Date(now).toISOString(),
+      inputTokens: 100,
+      outputTokens: 50
+    };
+    const customAgents = [
+      { id: 'a1', name: 'Kraken Sentinel', adapterConfig: { model: 'gemini-4-hydrogen-high' } },
+      { id: 'a2', name: 'Sem Modelo', adapterConfig: {} }
+    ];
+    const fetcher = async (url) => {
+      if (url.startsWith('heartbeat-runs')) {
+        return [
+          { ...baseRun, id: 'r-reported', usageJson: { model: 'gemini-4-hydrogen-medium' } },
+          { ...baseRun, id: 'r-configured', usageJson: { model: 'unknown' } },
+          { ...baseRun, id: 'r-unknown', agentId: 'a2', usageJson: null }
+        ];
+      }
+      if (url === 'agents') return customAgents;
+      return [];
+    };
+
+    const external = await new PaperclipUsageService(fetcher).getSnapshot();
+    const byId = new Map(external.recentTurns.map((t) => [t.id, t]));
+    assert.equal(byId.get('paperclip-r-reported').model, 'gemini-4-hydrogen-medium');
+    assert.equal(byId.get('paperclip-r-reported').modelSource, 'reported');
+    assert.equal(byId.get('paperclip-r-configured').model, 'gemini-4-hydrogen-high');
+    assert.equal(byId.get('paperclip-r-configured').modelSource, 'configured');
+    assert.equal(byId.get('paperclip-r-unknown').model, 'desconhecido');
+    assert.equal(byId.get('paperclip-r-unknown').modelSource, 'unknown');
+  });
+
+  test('Tempo Trabalhado soma runs do Paperclip (com/sem tokens e em andamento) e respeita o filtro (#232)', async () => {
+    const now = Date.now();
+    const fortyDaysAgo = now - 40 * 24 * 60 * 60 * 1000;
+    const fetcher = async (url) => {
+      if (url.startsWith('heartbeat-runs')) {
+        return [
+          {
+            id: 't1',
+            agentId: 'a1',
+            status: 'succeeded',
+            startedAt: new Date(now - 60_000).toISOString(),
+            finishedAt: new Date(now).toISOString(),
+            inputTokens: 10,
+            outputTokens: 5
+          },
+          {
+            id: 't2',
+            agentId: 'a1',
+            status: 'failed',
+            startedAt: new Date(now - 30_000).toISOString(),
+            finishedAt: new Date(now).toISOString(),
+            inputTokens: 0,
+            outputTokens: 0
+          },
+          {
+            id: 't3',
+            agentId: 'a1',
+            status: 'running',
+            startedAt: new Date(now - 15_000).toISOString(),
+            finishedAt: null,
+            inputTokens: 0,
+            outputTokens: 0
+          },
+          {
+            id: 't4-failed-unfinished',
+            agentId: 'a1',
+            status: 'failed',
+            startedAt: new Date(now - 50_000).toISOString(),
+            finishedAt: null,
+            inputTokens: 0,
+            outputTokens: 0
+          },
+          {
+            id: 't5-old',
+            agentId: 'a1',
+            status: 'succeeded',
+            startedAt: new Date(fortyDaysAgo).toISOString(),
+            finishedAt: new Date(fortyDaysAgo + 120_000).toISOString(),
+            inputTokens: 10,
+            outputTokens: 5
+          }
+        ];
+      }
+      if (url === 'agents') return agents;
+      return [];
+    };
+
+    const beforeKraken = await quotaService.getStats({ source: 'kraken' });
+    const prevTimeMs = beforeKraken.aggregates.totalAgentTimeMs;
+
+    await quotaService.recordUsage({
+      model: 'gemini-4-hydrogen-high',
+      input_tokens: 10,
+      output_tokens: 5,
+      total_tokens: 15,
+      durationMs: 20_000
+    });
+
+    const external = await new PaperclipUsageService(fetcher).getSnapshot();
+    assert.ok(external.totalAgentTimeMs >= 104_000 && external.totalAgentTimeMs <= 115_000);
+
+    const [all, kraken, paperclip] = await Promise.all(
+      ['all', 'kraken', 'paperclip'].map((source) => quotaService.getStats({ source, external }))
+    );
+    assert.equal(kraken.aggregates.totalAgentTimeMs, prevTimeMs + 20_000);
+    assert.equal(paperclip.aggregates.totalAgentTimeMs, external.totalAgentTimeMs);
+    assert.equal(all.aggregates.totalAgentTimeMs, kraken.aggregates.totalAgentTimeMs + external.totalAgentTimeMs);
   });
 });

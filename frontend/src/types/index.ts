@@ -429,6 +429,7 @@ export interface WorkspaceBreakdownEntry {
 }
 
 export type UsageSource = 'all' | 'kraken' | 'paperclip';
+export type ModelSource = 'reported' | 'configured' | 'unknown';
 
 export interface QuotaStats {
   source?: string;
@@ -457,6 +458,7 @@ export interface QuotaStats {
       agent: string;
       source?: 'kraken' | 'paperclip';
       model: string;
+      modelSource?: ModelSource;
       subproject?: string;
       durationMs?: number;
       input_tokens: number;
