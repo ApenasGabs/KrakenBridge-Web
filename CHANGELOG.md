@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.58.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.57.0...v1.58.0) (2026-12-01)
+
+### ✨ Features
+
+* **metrics:** incluir tempo trabalhado do Paperclip e origem do modelo (Refs [#232](https://github.com/ApenasGabs/KrakenBridge-Web/issues/232)) ([#241](https://github.com/ApenasGabs/KrakenBridge-Web/issues/241)) ([d7d5279](https://github.com/ApenasGabs/KrakenBridge-Web/commit/d7d52791007b7fda3a1816a2fb014e9af537e820))
+
 ## [1.57.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.56.2...v1.57.0) (2026-12-01)
 
 ### ✨ Features
