@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.57.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.56.2...v1.57.0) (2026-12-01)
+
+### ✨ Features
+
+* **paperclip:** ativar Guardião de Pipeline sem IA como padrão e corrigir leitura de .env (Refs [#231](https://github.com/ApenasGabs/KrakenBridge-Web/issues/231)) ([#240](https://github.com/ApenasGabs/KrakenBridge-Web/issues/240)) ([19d15e5](https://github.com/ApenasGabs/KrakenBridge-Web/commit/19d15e52826c25b87963468e5a09d7b392bd0081))
+
 ## [1.56.2](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.56.1...v1.56.2) (2026-11-30)
 
 ### 🐛 Bug Fixes
