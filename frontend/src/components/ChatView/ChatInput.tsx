@@ -13,6 +13,7 @@ import { api } from '../../services/api';
 import { formatImageBytes, resolveImageUrl } from '../../utils/mediaUtils';
 import { 
   ImagePlus,
+  Camera,
   ChevronUp, 
   Mic, 
   MicOff, 
@@ -277,10 +278,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const effectiveDisabled = disabled || isSystemBusyWithEvolution;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [uploadSource, setUploadSource] = useState<'file' | 'camera' | null>(null);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -289,7 +292,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   attachmentsRef.current = attachments;
   const hasSendableContent = Boolean(prompt.trim() || attachments.length > 0);
 
-  const handleImageFiles = useCallback(async (fileList: FileList | File[]) => {
+  const handleImageFiles = useCallback(async (fileList: FileList | File[], source: 'file' | 'camera' = 'file') => {
     if (!onAttachmentsChange || !isOnline || effectiveDisabled) return;
     const files = Array.from(fileList).filter((f) => f && f.size >= 0);
     if (files.length === 0) return;
@@ -310,6 +313,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     const errors: string[] = [];
 
     setIsUploadingImage(true);
+    setUploadSource(source);
     try {
       for (const file of toUpload) {
         if (file.type && !allowedMimes.has(file.type.toLowerCase())) {
@@ -337,8 +341,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       }
     } finally {
       setIsUploadingImage(false);
+      setUploadSource(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
+      }
+      if (cameraInputRef.current) {
+        cameraInputRef.current.value = '';
       }
     }
   }, [conversationId, effectiveDisabled, isOnline, onAttachmentsChange]);
@@ -1198,7 +1206,22 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             data-testid="chat-image-file-input"
             onChange={(e) => {
               if (e.target.files && e.target.files.length > 0) {
-                void handleImageFiles(e.target.files);
+                void handleImageFiles(e.target.files, 'file');
+              }
+            }}
+          />
+
+          {/* Input oculto para captura direta de foto pela câmera */}
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            data-testid="chat-camera-file-input"
+            onChange={(e) => {
+              if (e.target.files && e.target.files.length > 0) {
+                void handleImageFiles(e.target.files, 'camera');
               }
             }}
           />
@@ -1288,7 +1311,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             
             {/* Linha 1 no Mobile / Lado Esquerdo no Desktop: Botão +, Dropdown do Modelo, Toggle Agente/Chat e Botão MCPs */}
             <div className="flex items-center justify-between sm:justify-start gap-1 sm:gap-1.5 model-dropdown-container relative min-w-0">
-              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+              <div className="flex items-center gap-0.5 sm:gap-1.5 min-w-0 flex-1 sm:flex-initial">
                 <button
                   type="button"
                   data-testid="chat-attach-image-btn"
@@ -1298,18 +1321,35 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   className="btn btn-ghost btn-sm sm:btn-xs btn-circle min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 text-base-content/60 hover:text-primary hover:bg-primary/10 transition-colors shrink-0 disabled:opacity-30"
                   title="Anexar imagem (PNG, JPEG, WebP, GIF — ou cole com Ctrl+V / arraste aqui)"
                 >
-                  {isUploadingImage ? (
+                  {isUploadingImage && uploadSource !== 'camera' ? (
                     <Loader2 className="w-4 h-4 animate-spin text-primary" />
                   ) : (
                     <ImagePlus className="w-4 h-4" />
                   )}
                 </button>
 
+                <button
+                  type="button"
+                  data-testid="chat-camera-capture-btn"
+                  onClick={() => cameraInputRef.current?.click()}
+                  disabled={!onAttachmentsChange || !isOnline || effectiveDisabled || isUploadingImage}
+                  aria-label="Tirar foto"
+                  className="btn btn-ghost btn-sm sm:btn-xs btn-circle min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 text-base-content/60 hover:text-primary hover:bg-primary/10 transition-colors shrink-0 disabled:opacity-30"
+                  title="Tirar foto com a câmera"
+                >
+                  {isUploadingImage && uploadSource === 'camera' ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                  ) : (
+                    <Camera className="w-4 h-4" />
+                  )}
+                </button>
+
                 {/* Botão Seletor de Modelo */}
                 <button
                   type="button"
+                  data-testid="chat-model-selector-btn"
                   onClick={() => setIsModelMenuOpen(!isModelMenuOpen)}
-                  className="flex items-center gap-1.5 min-h-[32px] px-2 sm:px-2.5 py-1 rounded-lg text-sky-400 hover:text-sky-300 hover:bg-base-300/50 text-xs font-medium transition-all group select-none shrink-0"
+                  className="flex items-center gap-1 sm:gap-1.5 min-h-[32px] min-w-0 shrink sm:shrink-0 px-1.5 sm:px-2.5 py-1 rounded-lg text-sky-400 hover:text-sky-300 hover:bg-base-300/50 text-xs font-medium transition-all group select-none"
                   title="Clique para trocar o modelo diretamente aqui"
                 >
                   {currentAgent === 'claude' ? (
@@ -1331,7 +1371,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                       AGY
                     </span>
                   )}
-                  <span>
+                  <span className="min-w-0 truncate">
                     <span className="hidden sm:inline">{formatModelName(currentModel)}</span>
                     <span className="sm:hidden">{formatShortModelName(currentModel)}</span>
                   </span>
@@ -1342,8 +1382,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 <div className="flex items-center bg-base-300/60 p-0.5 rounded-lg border border-base-300/80 shrink-0 select-none">
                   <button
                     type="button"
+                    data-testid="chat-mode-agent-btn"
                     onClick={() => onChatModeChange?.('agent')}
-                    className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[30px] sm:min-h-[28px] sm:min-w-0 px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
+                    className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[28px] sm:min-h-[28px] sm:min-w-0 px-1.5 sm:px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
                       chatMode === 'agent'
                         ? 'bg-primary text-primary-content shadow-sm'
                         : 'text-base-content/60 hover:text-base-content'
@@ -1355,8 +1396,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="chat-mode-chat-btn"
                     onClick={() => onChatModeChange?.('chat')}
-                    className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[30px] sm:min-h-[28px] sm:min-w-0 px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
+                    className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[28px] sm:min-h-[28px] sm:min-w-0 px-1.5 sm:px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
                       chatMode === 'chat'
                         ? 'bg-secondary text-secondary-content shadow-sm'
                         : 'text-base-content/60 hover:text-base-content'
@@ -1372,11 +1414,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               {/* Botão MCPs de Acesso Rápido */}
               <button
                 type="button"
+                data-testid="chat-mcps-btn"
                 onClick={onOpenMcpModal}
-                className="flex items-center justify-center gap-1.5 min-h-[32px] px-2 py-1 rounded-lg text-xs font-medium text-base-content/70 hover:text-primary hover:bg-base-300/50 transition-all shrink-0 border border-base-300/40 sm:border-transparent"
+                className="flex items-center justify-center gap-1 sm:gap-1.5 min-h-[32px] px-1.5 sm:px-2 py-1 rounded-lg text-xs font-medium text-base-content/70 hover:text-primary hover:bg-base-300/50 transition-all shrink-0 border border-base-300/40 sm:border-transparent"
                 title="Visualizar servidores MCP integrados"
               >
-                <Boxes className="w-3.5 h-3.5 text-emerald-400" />
+                <Boxes className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="text-[11px] font-medium">MCPs</span>
               </button>
 

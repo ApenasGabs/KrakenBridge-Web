@@ -1,9 +1,14 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ChatInput } from '../ChatInput';
+import { api } from '../../../services/api';
 import type { ChatImageAttachment } from '../../../types';
 
 describe('ChatInput — Preview de miniaturas, remoção individual e validação de tipo/tamanho (Issue #210)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const sampleAttachment: ChatImageAttachment = {
     id: 'att-preview-1',
     name: 'mockup-ui.png',
@@ -80,5 +85,55 @@ describe('ChatInput — Preview de miniaturas, remoção individual e validaçã
       expect(screen.getByText(/excede o limite de 10MB/i)).toBeInTheDocument();
     });
     expect(onAttachmentsChange).not.toHaveBeenCalled();
+  });
+
+  it('mantém o botão de anexar arquivo e exibe o botão extra de tirar foto com input de câmera', async () => {
+    const onAttachmentsChange = vi.fn();
+    const cameraAttachment: ChatImageAttachment = {
+      id: 'att-camera-1',
+      name: 'foto-camera.jpg',
+      mimeType: 'image/jpeg',
+      size: 4096,
+      path: '/workspace/KrakenBridge-Web/data/uploads/c1/foto-camera.jpg',
+      url: '/api/files/media?path=%2Fworkspace%2FKrakenBridge-Web%2Fdata%2Fuploads%2Fc1%2Ffoto-camera.jpg'
+    };
+    const uploadSpy = vi.spyOn(api, 'uploadChatImage').mockResolvedValue(cameraAttachment);
+
+    render(
+      <ChatInput
+        prompt=""
+        onChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onStop={vi.fn()}
+        isLoading={false}
+        isOnline={true}
+        conversationId="c1"
+        attachments={[]}
+        onAttachmentsChange={onAttachmentsChange}
+      />
+    );
+
+    const attachBtn = screen.getByTestId('chat-attach-image-btn');
+    const cameraBtn = screen.getByTestId('chat-camera-capture-btn');
+    const cameraInput = screen.getByTestId('chat-camera-file-input') as HTMLInputElement;
+
+    expect(attachBtn).toBeInTheDocument();
+    expect(cameraBtn).toBeInTheDocument();
+    expect(cameraBtn).toHaveAttribute('aria-label', 'Tirar foto');
+    expect(cameraInput).toHaveAttribute('type', 'file');
+    expect(cameraInput).toHaveAttribute('accept', 'image/*');
+    expect(cameraInput).toHaveAttribute('capture', 'environment');
+
+    const clickSpy = vi.spyOn(cameraInput, 'click');
+    fireEvent.click(cameraBtn);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    const photoFile = new File(['jpeg-bytes'], 'foto-camera.jpg', { type: 'image/jpeg' });
+    fireEvent.change(cameraInput, { target: { files: [photoFile] } });
+
+    await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledWith(photoFile, 'c1');
+      expect(onAttachmentsChange).toHaveBeenCalledWith([cameraAttachment]);
+    });
   });
 });
