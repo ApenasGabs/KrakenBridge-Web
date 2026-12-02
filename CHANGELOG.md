@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.59.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.58.0...v1.59.0) (2026-12-02)
+
+### ✨ Features
+
+* **chat:** botão extra de tirar foto com a câmera no input do chat ([#242](https://github.com/ApenasGabs/KrakenBridge-Web/issues/242)) ([714123f](https://github.com/ApenasGabs/KrakenBridge-Web/commit/714123f9dc4274d2dea4763bc7298ed04c74f335))
+
 ## [1.58.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.57.0...v1.58.0) (2026-12-01)
 
 ### ✨ Features
