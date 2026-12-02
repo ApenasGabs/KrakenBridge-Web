@@ -1311,7 +1311,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             
             {/* Linha 1 no Mobile / Lado Esquerdo no Desktop: Botão +, Dropdown do Modelo, Toggle Agente/Chat e Botão MCPs */}
             <div className="flex items-center justify-between sm:justify-start gap-1 sm:gap-1.5 model-dropdown-container relative min-w-0">
-              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+              <div className="flex items-center gap-0.5 sm:gap-1.5 min-w-0 flex-1 sm:flex-initial">
                 <button
                   type="button"
                   data-testid="chat-attach-image-btn"
@@ -1348,7 +1348,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsModelMenuOpen(!isModelMenuOpen)}
-                  className="flex items-center gap-1.5 min-h-[32px] px-2 sm:px-2.5 py-1 rounded-lg text-sky-400 hover:text-sky-300 hover:bg-base-300/50 text-xs font-medium transition-all group select-none shrink-0"
+                  className="flex items-center gap-1 sm:gap-1.5 min-h-[32px] min-w-0 shrink sm:shrink-0 px-1.5 sm:px-2.5 py-1 rounded-lg text-sky-400 hover:text-sky-300 hover:bg-base-300/50 text-xs font-medium transition-all group select-none"
                   title="Clique para trocar o modelo diretamente aqui"
                 >
                   {currentAgent === 'claude' ? (
@@ -1370,7 +1370,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                       AGY
                     </span>
                   )}
-                  <span>
+                  <span className="min-w-0 truncate">
                     <span className="hidden sm:inline">{formatModelName(currentModel)}</span>
                     <span className="sm:hidden">{formatShortModelName(currentModel)}</span>
                   </span>
@@ -1382,7 +1382,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   <button
                     type="button"
                     onClick={() => onChatModeChange?.('agent')}
-                    className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[30px] sm:min-h-[28px] sm:min-w-0 px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
+                    className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[28px] sm:min-h-[28px] sm:min-w-0 px-1.5 sm:px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
                       chatMode === 'agent'
                         ? 'bg-primary text-primary-content shadow-sm'
                         : 'text-base-content/60 hover:text-base-content'
@@ -1395,7 +1395,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   <button
                     type="button"
                     onClick={() => onChatModeChange?.('chat')}
-                    className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[30px] sm:min-h-[28px] sm:min-w-0 px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
+                    className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[28px] sm:min-h-[28px] sm:min-w-0 px-1.5 sm:px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
                       chatMode === 'chat'
                         ? 'bg-secondary text-secondary-content shadow-sm'
                         : 'text-base-content/60 hover:text-base-content'
@@ -1412,10 +1412,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               <button
                 type="button"
                 onClick={onOpenMcpModal}
-                className="flex items-center justify-center gap-1.5 min-h-[32px] px-2 py-1 rounded-lg text-xs font-medium text-base-content/70 hover:text-primary hover:bg-base-300/50 transition-all shrink-0 border border-base-300/40 sm:border-transparent"
+                className="flex items-center justify-center gap-1 sm:gap-1.5 min-h-[32px] px-1.5 sm:px-2 py-1 rounded-lg text-xs font-medium text-base-content/70 hover:text-primary hover:bg-base-300/50 transition-all shrink-0 border border-base-300/40 sm:border-transparent"
                 title="Visualizar servidores MCP integrados"
               >
-                <Boxes className="w-3.5 h-3.5 text-emerald-400" />
+                <Boxes className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="text-[11px] font-medium">MCPs</span>
               </button>
 

@@ -80,6 +80,44 @@ async function findHorizontalOverflow(page: Page) {
   });
 }
 
+/** Garante que os controles da barra de ferramentas do ChatInput não colidem nem transbordam entre si. */
+async function findChatToolbarCollisions(page: Page) {
+  return page.evaluate(() => {
+    const collisions: string[] = [];
+    const toolbar = document.querySelector('.model-dropdown-container');
+    if (!toolbar) return ['missing .model-dropdown-container'];
+
+    const toolbarRect = toolbar.getBoundingClientRect();
+    const checkSiblings = (groupName: string, elements: Element[]) => {
+      const rects = elements
+        .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+        .filter(({ rect }) => rect.width > 0 && rect.height > 0);
+
+      for (let i = 0; i < rects.length; i++) {
+        const curr = rects[i];
+        if (curr.rect.right > toolbarRect.right + 1) {
+          collisions.push(`${groupName}[${i}] bleeds toolbar (${Math.round(curr.rect.right)} > ${Math.round(toolbarRect.right)})`);
+        }
+        if (i + 1 < rects.length) {
+          const next = rects[i + 1];
+          if (curr.rect.right > next.rect.left + 0.5) {
+            collisions.push(
+              `${groupName}[${i}] overlaps [${i + 1}] (${Math.round(curr.rect.right)} > ${Math.round(next.rect.left)})`
+            );
+          }
+        }
+      }
+    };
+
+    const topChildren = Array.from(toolbar.children);
+    checkSiblings('toolbar', topChildren);
+    if (topChildren[0]) {
+      checkSiblings('toolbar-left', Array.from(topChildren[0].children));
+    }
+    return collisions;
+  });
+}
+
 test.describe('Chat sem scroll lateral e header sempre visível (Issue #125)', () => {
   for (const vp of VIEWPORTS) {
     test(`${vp.name} ${vp.width}x${vp.height}`, async ({ page }) => {
@@ -94,6 +132,7 @@ test.describe('Chat sem scroll lateral e header sempre visível (Issue #125)', (
       await expect(page.getByText('Parágrafo 29 para forçar scroll vertical.')).toBeAttached();
 
       expect(await findHorizontalOverflow(page)).toEqual([]);
+      expect(await findChatToolbarCollisions(page)).toEqual([]);
 
       // Header visível sem rolar a página, mesmo depois de rolar o chat até o fim
       const header = page.locator('header').first();
