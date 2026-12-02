@@ -1347,6 +1347,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 {/* Botão Seletor de Modelo */}
                 <button
                   type="button"
+                  data-testid="chat-model-selector-btn"
                   onClick={() => setIsModelMenuOpen(!isModelMenuOpen)}
                   className="flex items-center gap-1 sm:gap-1.5 min-h-[32px] min-w-0 shrink sm:shrink-0 px-1.5 sm:px-2.5 py-1 rounded-lg text-sky-400 hover:text-sky-300 hover:bg-base-300/50 text-xs font-medium transition-all group select-none"
                   title="Clique para trocar o modelo diretamente aqui"
@@ -1381,6 +1382,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 <div className="flex items-center bg-base-300/60 p-0.5 rounded-lg border border-base-300/80 shrink-0 select-none">
                   <button
                     type="button"
+                    data-testid="chat-mode-agent-btn"
                     onClick={() => onChatModeChange?.('agent')}
                     className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[28px] sm:min-h-[28px] sm:min-w-0 px-1.5 sm:px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
                       chatMode === 'agent'
@@ -1394,6 +1396,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="chat-mode-chat-btn"
                     onClick={() => onChatModeChange?.('chat')}
                     className={`flex items-center justify-center gap-1 min-h-[30px] min-w-[28px] sm:min-h-[28px] sm:min-w-0 px-1.5 sm:px-2 py-1 sm:py-0.5 rounded-md text-[11px] font-medium transition-all ${
                       chatMode === 'chat'
@@ -1411,6 +1414,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               {/* Botão MCPs de Acesso Rápido */}
               <button
                 type="button"
+                data-testid="chat-mcps-btn"
                 onClick={onOpenMcpModal}
                 className="flex items-center justify-center gap-1 sm:gap-1.5 min-h-[32px] px-1.5 sm:px-2 py-1 rounded-lg text-xs font-medium text-base-content/70 hover:text-primary hover:bg-base-300/50 transition-all shrink-0 border border-base-300/40 sm:border-transparent"
                 title="Visualizar servidores MCP integrados"

@@ -81,7 +81,7 @@ async function findHorizontalOverflow(page: Page) {
 }
 
 /** Garante que os controles da barra de ferramentas do ChatInput não colidem nem transbordam entre si. */
-async function findChatToolbarCollisions(page: Page) {
+const findChatToolbarCollisions = async (page: Page) => {
   return page.evaluate(() => {
     const collisions: string[] = [];
     const toolbar = document.querySelector('.model-dropdown-container');
