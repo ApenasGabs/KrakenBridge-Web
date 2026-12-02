@@ -13,6 +13,7 @@ import { api } from '../../services/api';
 import { formatImageBytes, resolveImageUrl } from '../../utils/mediaUtils';
 import { 
   ImagePlus,
+  Camera,
   ChevronUp, 
   Mic, 
   MicOff, 
@@ -277,10 +278,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const effectiveDisabled = disabled || isSystemBusyWithEvolution;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [uploadSource, setUploadSource] = useState<'file' | 'camera' | null>(null);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -289,7 +292,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   attachmentsRef.current = attachments;
   const hasSendableContent = Boolean(prompt.trim() || attachments.length > 0);
 
-  const handleImageFiles = useCallback(async (fileList: FileList | File[]) => {
+  const handleImageFiles = useCallback(async (fileList: FileList | File[], source: 'file' | 'camera' = 'file') => {
     if (!onAttachmentsChange || !isOnline || effectiveDisabled) return;
     const files = Array.from(fileList).filter((f) => f && f.size >= 0);
     if (files.length === 0) return;
@@ -310,6 +313,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     const errors: string[] = [];
 
     setIsUploadingImage(true);
+    setUploadSource(source);
     try {
       for (const file of toUpload) {
         if (file.type && !allowedMimes.has(file.type.toLowerCase())) {
@@ -337,8 +341,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       }
     } finally {
       setIsUploadingImage(false);
+      setUploadSource(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
+      }
+      if (cameraInputRef.current) {
+        cameraInputRef.current.value = '';
       }
     }
   }, [conversationId, effectiveDisabled, isOnline, onAttachmentsChange]);
@@ -1198,7 +1206,22 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             data-testid="chat-image-file-input"
             onChange={(e) => {
               if (e.target.files && e.target.files.length > 0) {
-                void handleImageFiles(e.target.files);
+                void handleImageFiles(e.target.files, 'file');
+              }
+            }}
+          />
+
+          {/* Input oculto para captura direta de foto pela câmera */}
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            data-testid="chat-camera-file-input"
+            onChange={(e) => {
+              if (e.target.files && e.target.files.length > 0) {
+                void handleImageFiles(e.target.files, 'camera');
               }
             }}
           />
@@ -1298,10 +1321,26 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   className="btn btn-ghost btn-sm sm:btn-xs btn-circle min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 text-base-content/60 hover:text-primary hover:bg-primary/10 transition-colors shrink-0 disabled:opacity-30"
                   title="Anexar imagem (PNG, JPEG, WebP, GIF — ou cole com Ctrl+V / arraste aqui)"
                 >
-                  {isUploadingImage ? (
+                  {isUploadingImage && uploadSource !== 'camera' ? (
                     <Loader2 className="w-4 h-4 animate-spin text-primary" />
                   ) : (
                     <ImagePlus className="w-4 h-4" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="chat-camera-capture-btn"
+                  onClick={() => cameraInputRef.current?.click()}
+                  disabled={!onAttachmentsChange || !isOnline || effectiveDisabled || isUploadingImage}
+                  aria-label="Tirar foto"
+                  className="btn btn-ghost btn-sm sm:btn-xs btn-circle min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 text-base-content/60 hover:text-primary hover:bg-primary/10 transition-colors shrink-0 disabled:opacity-30"
+                  title="Tirar foto com a câmera"
+                >
+                  {isUploadingImage && uploadSource === 'camera' ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                  ) : (
+                    <Camera className="w-4 h-4" />
                   )}
                 </button>
 
