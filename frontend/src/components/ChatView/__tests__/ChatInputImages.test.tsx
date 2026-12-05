@@ -67,8 +67,8 @@ describe('ChatInput — Preview de miniaturas, remoção individual e validaçã
 
     const fileInput = screen.getByTestId('chat-image-file-input') as HTMLInputElement;
 
-    // 1. Tipo inválido (texto)
-    const invalidTypeFile = new File(['hello'], 'notas.txt', { type: 'text/plain' });
+    // 1. Tipo inválido (executável não permitido)
+    const invalidTypeFile = new File(['MZ'], 'instalador.exe', { type: 'application/x-msdownload' });
     fireEvent.change(fileInput, { target: { files: [invalidTypeFile] } });
 
     await waitFor(() => {
@@ -76,7 +76,7 @@ describe('ChatInput — Preview de miniaturas, remoção individual e validaçã
     });
     expect(onAttachmentsChange).not.toHaveBeenCalled();
 
-    // 2. Tamanho acima de 10MB
+    // 2. Imagem com tamanho acima de 10MB
     const oversizedFile = new File(['x'], 'gigante.png', { type: 'image/png' });
     Object.defineProperty(oversizedFile, 'size', { value: 11 * 1024 * 1024 });
     fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
@@ -85,6 +85,82 @@ describe('ChatInput — Preview de miniaturas, remoção individual e validaçã
       expect(screen.getByText(/excede o limite de 10MB/i)).toBeInTheDocument();
     });
     expect(onAttachmentsChange).not.toHaveBeenCalled();
+
+    // 3. Planilha com tamanho acima de 20MB
+    const oversizedSheet = new File(['x'], 'enorme.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    Object.defineProperty(oversizedSheet, 'size', { value: 21 * 1024 * 1024 });
+    fireEvent.change(fileInput, { target: { files: [oversizedSheet] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/excede o limite de 20MB/i)).toBeInTheDocument();
+    });
+    expect(onAttachmentsChange).not.toHaveBeenCalled();
+  });
+
+  it('permite anexar planilhas (.xlsx) e renderiza chip de arquivo com remoção', async () => {
+    const onAttachmentsChange = vi.fn();
+    const sheetAttachment: ChatImageAttachment = {
+      id: 'att-sheet-1',
+      name: 'financeiro-2026.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      size: 24576,
+      path: '/workspace/KrakenBridge-Web/data/uploads/c1/financeiro-2026.xlsx',
+      url: '/api/files/attachment?path=%2Fworkspace%2FKrakenBridge-Web%2Fdata%2Fuploads%2Fc1%2Ffinanceiro-2026.xlsx',
+      kind: 'file'
+    };
+    const uploadSpy = vi.spyOn(api, 'uploadChatAttachment').mockResolvedValue(sheetAttachment);
+
+    const { rerender } = render(
+      <ChatInput
+        prompt=""
+        onChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onStop={vi.fn()}
+        isLoading={false}
+        isOnline={true}
+        conversationId="c1"
+        attachments={[]}
+        onAttachmentsChange={onAttachmentsChange}
+      />
+    );
+
+    const fileInput = screen.getByTestId('chat-image-file-input') as HTMLInputElement;
+    expect(fileInput.accept).toContain('.xlsx');
+    expect(fileInput.accept).toContain('.csv');
+
+    const sheetFile = new File(['PK\x03\x04mock'], 'financeiro-2026.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    fireEvent.change(fileInput, { target: { files: [sheetFile] } });
+
+    await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledWith(sheetFile, 'c1');
+      expect(onAttachmentsChange).toHaveBeenCalledWith([sheetAttachment]);
+    });
+
+    // Re-renderiza com o anexo na lista para validar o chip de arquivo
+    rerender(
+      <ChatInput
+        prompt=""
+        onChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onStop={vi.fn()}
+        isLoading={false}
+        isOnline={true}
+        conversationId="c1"
+        attachments={[sheetAttachment]}
+        onAttachmentsChange={onAttachmentsChange}
+      />
+    );
+
+    expect(screen.getByTestId('chat-attachment-file-chip')).toBeInTheDocument();
+    expect(screen.getByText('financeiro-2026.xlsx')).toBeInTheDocument();
+    expect(screen.getByText(/XLSX/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('chat-attachment-remove-btn'));
+    expect(onAttachmentsChange).toHaveBeenLastCalledWith([]);
   });
 
   it('mantém o botão de anexar arquivo e exibe o botão extra de tirar foto com input de câmera', async () => {

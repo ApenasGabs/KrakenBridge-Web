@@ -51,6 +51,7 @@ const globalJsonParser = express.json();
 app.use((req, res, next) => {
   if (req.method === 'PUT' && req.path.endsWith('/files/raw')) return next();
   if (req.method === 'POST' && req.path.endsWith('/files/upload-image')) return next();
+  if (req.method === 'POST' && req.path.endsWith('/files/upload-attachment')) return next();
   return globalJsonParser(req, res, next);
 });
 

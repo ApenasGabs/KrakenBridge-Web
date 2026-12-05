@@ -10,10 +10,18 @@ import type {
   MultiAccountQuotaOverview
 } from '../../types';
 import { api } from '../../services/api';
-import { formatImageBytes, resolveImageUrl } from '../../utils/mediaUtils';
+import {
+  formatImageBytes,
+  resolveImageUrl,
+  isImageAttachment,
+  isSpreadsheetAttachment,
+  getAttachmentExtension
+} from '../../utils/mediaUtils';
 import { 
-  ImagePlus,
+  Paperclip,
   Camera,
+  FileSpreadsheet,
+  FileText,
   ChevronUp, 
   Mic, 
   MicOff, 
@@ -297,14 +305,20 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     const files = Array.from(fileList).filter((f) => f && f.size >= 0);
     if (files.length === 0) return;
 
-    const maxImages = 6;
-    const maxBytes = 10 * 1024 * 1024;
-    const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+    const maxAttachments = 6;
+    const maxImageBytes = 10 * 1024 * 1024;
+    const maxFileBytes = 20 * 1024 * 1024;
+    const allowedImageMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+    const allowedImageExts = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
+    const allowedDocExts = new Set([
+      'xlsx', 'xls', 'ods', 'csv', 'tsv',
+      'pdf', 'docx', 'doc', 'txt', 'md', 'json', 'xml', 'yaml', 'yml', 'log', 'zip'
+    ]);
 
     setImageUploadError(null);
-    const availableSlots = Math.max(0, maxImages - attachmentsRef.current.length);
+    const availableSlots = Math.max(0, maxAttachments - attachmentsRef.current.length);
     if (availableSlots === 0) {
-      setImageUploadError(`Limite máximo de ${maxImages} imagens por mensagem atingido.`);
+      setImageUploadError(`Limite máximo de ${maxAttachments} anexos por mensagem atingido.`);
       return;
     }
 
@@ -316,23 +330,50 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     setUploadSource(source);
     try {
       for (const file of toUpload) {
-        if (file.type && !allowedMimes.has(file.type.toLowerCase())) {
-          errors.push(`"${file.name || 'arquivo'}": formato não suportado (use PNG, JPEG, WebP ou GIF).`);
+        const ext = getAttachmentExtension(file.name);
+        const mime = (file.type || '').toLowerCase();
+        const isImage =
+          source === 'camera' ||
+          allowedImageMimes.has(mime) ||
+          (!mime && allowedImageExts.has(ext)) ||
+          (mime.startsWith('image/') && allowedImageExts.has(ext));
+        const isAllowedDoc = source !== 'camera' && allowedDocExts.has(ext);
+
+        if (isImage) {
+          if (mime && !allowedImageMimes.has(mime)) {
+            errors.push(`"${file.name || 'imagem'}": formato não suportado (use PNG, JPEG, WebP ou GIF).`);
+            continue;
+          }
+          if (file.size > maxImageBytes) {
+            errors.push(`"${file.name || 'imagem'}": excede o limite de 10MB.`);
+            continue;
+          }
+          try {
+            const att = await api.uploadChatImage(file, conversationId);
+            uploaded.push(att);
+          } catch (err) {
+            errors.push((err as Error).message || `Falha ao enviar "${file.name}".`);
+          }
+        } else if (isAllowedDoc) {
+          if (file.size > maxFileBytes) {
+            errors.push(`"${file.name || 'arquivo'}": excede o limite de 20MB.`);
+            continue;
+          }
+          try {
+            const att = await api.uploadChatAttachment(file, conversationId);
+            uploaded.push(att);
+          } catch (err) {
+            errors.push((err as Error).message || `Falha ao enviar "${file.name}".`);
+          }
+        } else {
+          errors.push(
+            `"${file.name || 'arquivo'}": formato não suportado (use planilhas .xlsx/.xls/.ods/.csv, PDF, documentos ou imagens PNG/JPEG/WebP/GIF).`
+          );
           continue;
-        }
-        if (file.size > maxBytes) {
-          errors.push(`"${file.name || 'imagem'}": excede o limite de 10MB.`);
-          continue;
-        }
-        try {
-          const att = await api.uploadChatImage(file, conversationId);
-          uploaded.push(att);
-        } catch (err) {
-          errors.push((err as Error).message || `Falha ao enviar "${file.name}".`);
         }
       }
       if (uploaded.length > 0) {
-        const nextAttachments = [...attachmentsRef.current, ...uploaded].slice(0, maxImages);
+        const nextAttachments = [...attachmentsRef.current, ...uploaded].slice(0, maxAttachments);
         attachmentsRef.current = nextAttachments;
         onAttachmentsChange(nextAttachments);
       }
@@ -1196,11 +1237,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 : 'border-base-300 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/40'
           } shadow-sm transition-all overflow-visible`}
         >
-          {/* Input oculto para seleção de imagens */}
+          {/* Input oculto para seleção de arquivos, planilhas e imagens */}
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
+            accept="image/png,image/jpeg,image/webp,image/gif,.xlsx,.xls,.ods,.csv,.tsv,.pdf,.docx,.doc,.txt,.md,.json,.xml,.yaml,.yml,.log,.zip"
             multiple
             className="hidden"
             data-testid="chat-image-file-input"
@@ -1226,34 +1267,78 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             }}
           />
 
-          {/* Preview das imagens anexadas / status de upload */}
+          {/* Preview dos anexos (imagens, planilhas e documentos) / status de upload */}
           {(attachments.length > 0 || isUploadingImage || imageUploadError) && (
             <div className="px-3 pt-2.5 pb-1 flex flex-col gap-1.5 border-b border-base-300/40" data-testid="chat-attachments-preview">
               {(attachments.length > 0 || isUploadingImage) && (
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {attachments.map((att) => (
-                    <div
-                      key={att.id}
-                      className="relative group shrink-0 w-16 h-16 rounded-xl overflow-hidden border border-base-300 bg-base-100 shadow-xs"
-                      title={`${att.name} (${formatImageBytes(att.size)})`}
-                      data-testid="chat-attachment-chip"
-                    >
-                      <img
-                        src={resolveImageUrl(att.url || att.path)}
-                        alt={att.name}
-                        className="w-full h-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveAttachment(att.id)}
-                        aria-label={`Remover imagem ${att.name}`}
-                        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 hover:bg-error text-white flex items-center justify-center transition-colors"
-                        data-testid="chat-attachment-remove-btn"
+                <div className="flex items-center gap-2 overflow-x-auto pb-1" data-allow-x-scroll="true">
+                  {attachments.map((att) => {
+                    if (isImageAttachment(att)) {
+                      return (
+                        <div
+                          key={att.id}
+                          className="relative group shrink-0 w-16 h-16 rounded-xl overflow-hidden border border-base-300 bg-base-100 shadow-xs"
+                          title={`${att.name} (${formatImageBytes(att.size)})`}
+                          data-testid="chat-attachment-chip"
+                        >
+                          <img
+                            src={resolveImageUrl(att.url || att.path)}
+                            alt={att.name}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAttachment(att.id)}
+                            aria-label={`Remover imagem ${att.name}`}
+                            className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 hover:bg-error text-white flex items-center justify-center transition-colors"
+                            data-testid="chat-attachment-remove-btn"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    const isSheet = isSpreadsheetAttachment(att);
+                    const extLabel = (getAttachmentExtension(att.name) || 'ARQ').toUpperCase();
+                    return (
+                      <div
+                        key={att.id}
+                        className="relative group shrink-0 max-w-[210px] h-16 px-2.5 pr-7 rounded-xl border border-base-300 bg-base-100 shadow-xs flex items-center gap-2"
+                        title={`${att.name} (${formatImageBytes(att.size)})`}
+                        data-testid="chat-attachment-file-chip"
                       >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
+                        <div
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                            isSheet
+                              ? 'bg-emerald-500/15 text-emerald-500'
+                              : 'bg-primary/15 text-primary'
+                          }`}
+                        >
+                          {isSheet ? (
+                            <FileSpreadsheet className="w-4 h-4" />
+                          ) : (
+                            <FileText className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-medium text-base-content truncate">{att.name}</div>
+                          <div className="text-[10px] text-base-content/60 truncate">
+                            {extLabel} · {formatImageBytes(att.size)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAttachment(att.id)}
+                          aria-label={`Remover arquivo ${att.name}`}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-base-300/80 hover:bg-error hover:text-white text-base-content/70 flex items-center justify-center transition-colors"
+                          data-testid="chat-attachment-remove-btn"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
                   {isUploadingImage && (
                     <div className="shrink-0 w-16 h-16 rounded-xl border border-dashed border-primary/50 bg-primary/5 flex flex-col items-center justify-center gap-1 text-[10px] text-primary">
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1269,7 +1354,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                     type="button"
                     onClick={() => setImageUploadError(null)}
                     className="btn btn-ghost btn-xs btn-circle h-4 w-4 min-h-0"
-                    aria-label="Fechar aviso de imagem"
+                    aria-label="Fechar aviso de anexo"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1317,14 +1402,14 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   data-testid="chat-attach-image-btn"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={!onAttachmentsChange || !isOnline || effectiveDisabled || isUploadingImage}
-                  aria-label="Anexar imagem"
+                  aria-label="Anexar arquivo ou imagem"
                   className="btn btn-ghost btn-sm sm:btn-xs btn-circle min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 text-base-content/60 hover:text-primary hover:bg-primary/10 transition-colors shrink-0 disabled:opacity-30"
-                  title="Anexar imagem (PNG, JPEG, WebP, GIF — ou cole com Ctrl+V / arraste aqui)"
+                  title="Anexar arquivo ou imagem (planilhas .xlsx/.xls/.ods/.csv, PDF, docs ou imagens — ou cole/arraste aqui)"
                 >
                   {isUploadingImage && uploadSource !== 'camera' ? (
                     <Loader2 className="w-4 h-4 animate-spin text-primary" />
                   ) : (
-                    <ImagePlus className="w-4 h-4" />
+                    <Paperclip className="w-4 h-4" />
                   )}
                 </button>
 

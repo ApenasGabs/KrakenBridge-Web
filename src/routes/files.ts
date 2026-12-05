@@ -14,9 +14,13 @@ import {
 import { aiMemoryService } from '../services/aiMemoryService.js';
 import {
   saveUploadedImage,
+  saveUploadedAttachment,
   ImageUploadError,
   getMediaMimeType,
-  MAX_MEDIA_READ_BYTES
+  getAttachmentMimeType,
+  getUploadsDirectory,
+  MAX_MEDIA_READ_BYTES,
+  MAX_FILE_UPLOAD_BYTES
 } from '../services/imageMediaService.js';
 
 export const filesRouter = Router();
@@ -215,6 +219,112 @@ filesRouter.post('/upload-image', express.json({ limit: '16mb' }), async (req: R
       return res.status(err.statusCode).json({ error: err.message });
     }
     return res.status(500).json({ error: (err as Error).message || 'Falha ao salvar imagem.' });
+  }
+});
+
+/**
+ * Upload genérico de anexos do chat (planilhas, documentos, dados e imagens).
+ * Mantém /upload-image intacto para retrocompatibilidade.
+ */
+filesRouter.post('/upload-attachment', express.json({ limit: '30mb' }), async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as {
+      filename?: string;
+      mimeType?: string;
+      dataBase64?: string;
+      conversationId?: string;
+    };
+
+    const attachment = await saveUploadedAttachment({
+      filename: body.filename,
+      mimeType: body.mimeType,
+      dataBase64: body.dataBase64 || '',
+      conversationId: body.conversationId
+    });
+
+    return res.status(201).json({ ok: true, attachment });
+  } catch (err) {
+    if (err instanceof ImageUploadError) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
+    return res.status(500).json({ error: (err as Error).message || 'Falha ao salvar arquivo anexo.' });
+  }
+});
+
+/**
+ * Download seguro de arquivos anexados no chat.
+ * Restrito estritamente ao diretório de uploads (getUploadsDirectory) e extensões permitidas.
+ */
+filesRouter.get('/attachment', async (req: Request, res: Response) => {
+  const rawPath = String(req.query.path || '').trim();
+  if (!rawPath) {
+    return res.status(400).json({ error: 'Parâmetro path é obrigatório.' });
+  }
+
+  const cleanPath = cleanRawPath(rawPath);
+  if (!cleanPath || cleanPath.includes('\0') || hasTraversalSegment(cleanPath)) {
+    return res.status(403).json({
+      error: 'Acesso negado: caminho inválido ou tentativa de path traversal detectada.',
+      path: cleanPath
+    });
+  }
+
+  const uploadsRoot = getUploadsDirectory();
+  const realUploadsRoot = fsSync.existsSync(uploadsRoot)
+    ? await fs.realpath(uploadsRoot)
+    : path.resolve(uploadsRoot);
+
+  const candidatePath = path.resolve(cleanPath);
+  if (candidatePath !== realUploadsRoot && !candidatePath.startsWith(`${realUploadsRoot}${path.sep}`)) {
+    // Também verifica contra uploadsRoot antes de realpath (ex: symlinks de /tmp no macOS/Linux)
+    const resolvedUploadsRoot = path.resolve(uploadsRoot);
+    if (candidatePath !== resolvedUploadsRoot && !candidatePath.startsWith(`${resolvedUploadsRoot}${path.sep}`)) {
+      return res.status(403).json({
+        error: 'Acesso negado: somente arquivos dentro do diretório de uploads do chat podem ser baixados.',
+        path: cleanPath
+      });
+    }
+  }
+
+  try {
+    if (!fsSync.existsSync(candidatePath)) {
+      return res.status(404).json({ error: 'Arquivo anexo não encontrado.', path: cleanPath });
+    }
+
+    const realPath = await fs.realpath(candidatePath);
+    if (realPath !== realUploadsRoot && !realPath.startsWith(`${realUploadsRoot}${path.sep}`)) {
+      return res.status(403).json({
+        error: 'Acesso negado: o arquivo aponta para fora do diretório de uploads do chat.',
+        path: cleanPath
+      });
+    }
+
+    const stat = await fs.stat(realPath);
+    if (!stat.isFile()) {
+      return res.status(404).json({ error: 'Arquivo anexo não encontrado.', path: cleanPath });
+    }
+
+    const candidateInfo = getAttachmentMimeType(candidatePath);
+    const realInfo = getAttachmentMimeType(realPath);
+    const detected = candidateInfo && realInfo ? realInfo : null;
+    if (!detected) {
+      return res.status(415).json({ error: 'Tipo de arquivo não suportado para download de anexo.', path: cleanPath });
+    }
+
+    if (stat.size > MAX_FILE_UPLOAD_BYTES) {
+      return res.status(413).json({ error: 'Arquivo muito grande para download (> 20MB).', path: realPath });
+    }
+
+    const fileBuffer = await fs.readFile(realPath);
+    const downloadName = path.basename(realPath).replace(/["\r\n\\]/g, '_');
+    res.setHeader('Content-Type', detected.mimeType);
+    res.setHeader('Content-Length', String(fileBuffer.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.send(fileBuffer);
+  } catch {
+    return res.status(404).json({ error: 'Arquivo anexo não encontrado.', path: cleanPath });
   }
 });
 

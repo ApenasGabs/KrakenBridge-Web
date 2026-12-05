@@ -249,4 +249,120 @@ describe('Rotas HTTP /api/files/upload-image e /api/files/media (Issue #210)', (
     const missingRes = await fetch(`${baseUrl}/api/files/media?path=${encodeURIComponent(missingPath)}`);
     assert.equal(missingRes.status, 404);
   });
+
+  it('POST /api/files/upload-attachment aceita planilhas (.xlsx, .csv), .pdf e imagens; rejeita spoofing/extensões proibidas e > 20MB', async () => {
+    const fakeZipXlsx = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('mock-xlsx-payload')]);
+    const csvContent = 'Produto,Qtd,Preco\nNotebook,2,4500\nMouse,5,120\n';
+    const pdfContent = '%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF';
+
+    // 1. XLSX válido -> 201
+    const xlsxRes = await fetch(`${baseUrl}/api/files/upload-attachment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: 'estoque-mensal.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        dataBase64: fakeZipXlsx.toString('base64'),
+        conversationId: 'conv-sheet-1'
+      })
+    });
+    assert.equal(xlsxRes.status, 201);
+    const xlsxBody = await xlsxRes.json();
+    assert.equal(xlsxBody.ok, true);
+    assert.equal(xlsxBody.attachment.kind, 'file');
+    assert.equal(xlsxBody.attachment.mimeType, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    assert.ok(xlsxBody.attachment.url.startsWith('/api/files/attachment?path='));
+
+    // 2. CSV válido -> 201
+    const csvRes = await fetch(`${baseUrl}/api/files/upload-attachment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: 'relatorio.csv',
+        mimeType: 'text/csv',
+        dataBase64: Buffer.from(csvContent, 'utf8').toString('base64'),
+        conversationId: 'conv-sheet-1'
+      })
+    });
+    assert.equal(csvRes.status, 201);
+    const csvBody = await csvRes.json();
+    assert.equal(csvBody.attachment.kind, 'file');
+    assert.equal(csvBody.attachment.mimeType, 'text/csv');
+
+    // 3. PDF válido -> 201
+    const pdfRes = await fetch(`${baseUrl}/api/files/upload-attachment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: 'contrato.pdf',
+        mimeType: 'application/pdf',
+        dataBase64: Buffer.from(pdfContent, 'utf8').toString('base64')
+      })
+    });
+    assert.equal(pdfRes.status, 201);
+
+    // 4. XLSX spoofed (texto puro fingindo ser XLSX) -> 400
+    const spoofXlsxRes = await fetch(`${baseUrl}/api/files/upload-attachment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: 'falso.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        dataBase64: Buffer.from('not-a-zip-file').toString('base64')
+      })
+    });
+    assert.equal(spoofXlsxRes.status, 400);
+
+    // 5. Extensão proibida (.sh / .env) -> 400
+    const shRes = await fetch(`${baseUrl}/api/files/upload-attachment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: 'malicious.sh',
+        mimeType: 'text/x-shellscript',
+        dataBase64: Buffer.from('#!/bin/sh\necho hi').toString('base64')
+      })
+    });
+    assert.equal(shRes.status, 400);
+
+    // 6. Download seguro via GET /api/files/attachment -> 200 com attachment + nosniff
+    const dlRes = await fetch(`${baseUrl}${xlsxBody.attachment.url}`);
+    assert.equal(dlRes.status, 200);
+    assert.equal(dlRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.ok(dlRes.headers.get('content-disposition')?.includes('attachment;'));
+
+    // 7. GET /api/files/attachment bloqueia /etc/passwd e symlink escape com 403
+    const etcDlRes = await fetch(`${baseUrl}/api/files/attachment?path=${encodeURIComponent('/etc/passwd')}`);
+    assert.equal(etcDlRes.status, 403);
+
+    const symlinkCsv = path.join(tempUploadsDir, 'escape.csv');
+    await fs.symlink('/etc/passwd', symlinkCsv);
+    const symlinkDlRes = await fetch(`${baseUrl}/api/files/attachment?path=${encodeURIComponent(symlinkCsv)}`);
+    assert.equal(symlinkDlRes.status, 403);
+  });
+
+  it('buildPromptWithAttachments e sanitizeChatAttachments suportam planilhas junto com imagens', async () => {
+    const svc = await import('../dist-server/services/imageMediaService.js');
+    const sheetPath = path.join(tempUploadsDir, 'vendas.xlsx');
+    const imgPath = path.join(tempUploadsDir, 'grafico.png');
+    const sanitized = svc.sanitizeChatAttachments([
+      { id: 'f1', name: 'vendas.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 2048, path: sheetPath, url: '' },
+      { id: 'i1', name: 'grafico.png', mimeType: 'image/png', size: 512, path: imgPath, url: '' }
+    ]);
+
+    assert.equal(sanitized.length, 2);
+    assert.equal(sanitized[0].kind, 'file');
+    assert.ok(sanitized[0].url.startsWith('/api/files/attachment?path='));
+    assert.equal(sanitized[1].kind, 'image');
+    assert.ok(sanitized[1].url.startsWith('/api/files/media?path='));
+
+    const promptMixed = svc.buildPromptWithAttachments('Analise os totais', sanitized);
+    assert.ok(promptMixed.includes('[IMAGENS ANEXADAS PELO USUÁRIO]:'));
+    assert.ok(promptMixed.includes('[ARQUIVOS ANEXADOS PELO USUÁRIO]:'));
+    assert.ok(promptMixed.includes('vendas.xlsx'));
+    assert.ok(promptMixed.includes('grafico.png'));
+
+    const promptFileOnlyEmpty = svc.buildPromptWithAttachments('', [sanitized[0]]);
+    assert.ok(promptFileOnlyEmpty.includes('Analise o(s) arquivo(s) anexado(s)'));
+  });
 });

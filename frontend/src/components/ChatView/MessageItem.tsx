@@ -15,6 +15,9 @@ import {
   ChevronRight,
   ChevronDown,
   FileCode,
+  FileSpreadsheet,
+  FileText,
+  Download,
   ExternalLink,
   Volume2,
   Square,
@@ -28,7 +31,15 @@ import { parseFileOperation } from '../../utils/diffParser';
 import { FileOperationCard } from './FileOperationCard';
 import { SpinnerVerbs } from './SpinnerVerbs';
 import { ImageLightboxModal } from './ImageLightboxModal';
-import { isSafeDataImageUrl, resolveImageUrl } from '../../utils/mediaUtils';
+import {
+  isSafeDataImageUrl,
+  resolveImageUrl,
+  resolveAttachmentUrl,
+  isImageAttachment,
+  isSpreadsheetAttachment,
+  formatImageBytes,
+  getAttachmentExtension
+} from '../../utils/mediaUtils';
 import { 
   playSpeech, 
   subscribeSpeechState, 
@@ -477,30 +488,75 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerP
           </div>
         )}
 
-        {/* Imagens anexadas na mensagem (ex: enviadas pelo usuário) */}
+        {/* Anexos na mensagem (imagens, planilhas e documentos enviados pelo usuário) */}
         {message.attachments && message.attachments.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-2.5" data-testid="message-attachments-grid">
             {message.attachments.map((att) => {
-              const resolvedUrl = resolveImageUrl(att.url || att.path, { subproject });
+              if (isImageAttachment(att)) {
+                const resolvedUrl = resolveImageUrl(att.url || att.path, { subproject });
+                return (
+                  <button
+                    key={att.id || att.path}
+                    type="button"
+                    onClick={() => setLightboxImage({ src: resolvedUrl, alt: att.name })}
+                    className="group relative min-w-[80px] min-h-[56px] flex items-center justify-center rounded-xl overflow-hidden border border-base-300/70 bg-base-100/20 shadow-sm hover:ring-2 hover:ring-primary/50 transition-all cursor-zoom-in"
+                    title={`Ampliar ${att.name}`}
+                    data-testid="message-attachment-thumb"
+                  >
+                    <img
+                      src={resolvedUrl}
+                      alt={att.name}
+                      loading="lazy"
+                      className="max-h-44 max-w-[220px] object-cover block"
+                    />
+                    <span className="absolute inset-x-0 bottom-0 px-1.5 py-0.5 text-[10px] bg-black/60 text-white truncate text-left">
+                      {att.name}
+                    </span>
+                  </button>
+                );
+              }
+
+              const downloadUrl = resolveAttachmentUrl(att.url || att.path);
+              const isSheet = isSpreadsheetAttachment(att);
+              const extLabel = (getAttachmentExtension(att.name) || 'ARQ').toUpperCase();
               return (
-                <button
+                <a
                   key={att.id || att.path}
-                  type="button"
-                  onClick={() => setLightboxImage({ src: resolvedUrl, alt: att.name })}
-                  className="group relative min-w-[80px] min-h-[56px] flex items-center justify-center rounded-xl overflow-hidden border border-base-300/70 bg-base-100/20 shadow-sm hover:ring-2 hover:ring-primary/50 transition-all cursor-zoom-in"
-                  title={`Ampliar ${att.name}`}
-                  data-testid="message-attachment-thumb"
+                  href={downloadUrl}
+                  download={att.name}
+                  className={`group flex items-center gap-2.5 px-3 py-2 rounded-xl border max-w-full min-w-0 transition-colors ${
+                    isUser
+                      ? 'bg-base-100/15 hover:bg-base-100/25 border-primary-content/25 text-primary-content'
+                      : 'bg-base-200/80 hover:bg-base-300/70 border-base-300 text-base-content'
+                  }`}
+                  title={`Baixar ${att.name} (${formatImageBytes(att.size)})`}
+                  data-testid="message-attachment-file"
                 >
-                  <img
-                    src={resolvedUrl}
-                    alt={att.name}
-                    loading="lazy"
-                    className="max-h-44 max-w-[220px] object-cover block"
-                  />
-                  <span className="absolute inset-x-0 bottom-0 px-1.5 py-0.5 text-[10px] bg-black/60 text-white truncate text-left">
-                    {att.name}
-                  </span>
-                </button>
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      isUser
+                        ? 'bg-base-100/20 text-primary-content'
+                        : isSheet
+                          ? 'bg-emerald-500/15 text-emerald-500'
+                          : 'bg-primary/15 text-primary'
+                    }`}
+                  >
+                    {isSheet ? (
+                      <FileSpreadsheet className="w-4 h-4" />
+                    ) : (
+                      <FileText className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-medium truncate max-w-[180px] sm:max-w-[240px]">
+                      {att.name}
+                    </div>
+                    <div className="text-[10px] opacity-75 truncate">
+                      {extLabel} · {formatImageBytes(att.size)}
+                    </div>
+                  </div>
+                  <Download className="w-3.5 h-3.5 shrink-0 opacity-70 group-hover:opacity-100" />
+                </a>
               );
             })}
           </div>
