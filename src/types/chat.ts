@@ -15,6 +15,8 @@ export interface ToolCall {
   state?: string;
 }
 
+export type ChatAttachmentKind = 'image' | 'file';
+
 export interface ChatImageAttachment {
   id: string;
   name: string;
@@ -22,7 +24,10 @@ export interface ChatImageAttachment {
   size: number;
   path: string;
   url: string;
+  kind?: ChatAttachmentKind;
 }
+
+export type ChatAttachment = ChatImageAttachment;
 
 export interface ChatMessage {
   id: string;

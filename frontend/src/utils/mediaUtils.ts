@@ -102,3 +102,65 @@ export const formatImageBytes = (bytes: number): string => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
+
+const SPREADSHEET_EXT_SET = new Set(['xlsx', 'xls', 'ods', 'csv', 'tsv']);
+
+export const getAttachmentExtension = (name?: string): string => {
+  const clean = (name || '').trim().toLowerCase();
+  const lastDot = clean.lastIndexOf('.');
+  if (lastDot < 0 || lastDot === clean.length - 1) return '';
+  return clean.slice(lastDot + 1);
+};
+
+export const isImageAttachment = (att: { kind?: string; mimeType?: string; name?: string }): boolean => {
+  if (att.kind === 'file') return false;
+  if (att.kind === 'image') return true;
+  if (typeof att.mimeType === 'string' && att.mimeType.toLowerCase().startsWith('image/')) {
+    return true;
+  }
+  const ext = getAttachmentExtension(att.name);
+  return ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext);
+};
+
+export const isSpreadsheetAttachment = (att: { mimeType?: string; name?: string }): boolean => {
+  const ext = getAttachmentExtension(att.name);
+  if (SPREADSHEET_EXT_SET.has(ext)) return true;
+  const mime = (att.mimeType || '').toLowerCase();
+  return (
+    mime.includes('spreadsheet') ||
+    mime.includes('ms-excel') ||
+    mime === 'text/csv' ||
+    mime === 'text/tab-separated-values'
+  );
+};
+
+export const resolveAttachmentUrl = (src: string, options: ResolveImageUrlOptions = {}): string => {
+  const trimmed = (src || '').trim();
+  if (!trimmed) return '';
+
+  const apiBase = options.apiBase || (
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/chat')
+      ? '/chat/api'
+      : '/api'
+  );
+  const token = options.token !== undefined
+    ? options.token
+    : (typeof window !== 'undefined' ? localStorage.getItem('kraken_pin_token') : null);
+
+  if (trimmed.startsWith('/api/files/attachment') || trimmed.startsWith('/chat/api/files/attachment')) {
+    const queryIdx = trimmed.indexOf('?');
+    const queryPart = queryIdx >= 0 ? trimmed.slice(queryIdx + 1) : '';
+    const params = new URLSearchParams(queryPart);
+    if (token && !params.has('token')) {
+      params.set('token', token);
+    }
+    return `${apiBase}/files/attachment?${params.toString()}`;
+  }
+
+  const params = new URLSearchParams();
+  params.set('path', trimmed);
+  if (token) {
+    params.set('token', token);
+  }
+  return `${apiBase}/files/attachment?${params.toString()}`;
+};

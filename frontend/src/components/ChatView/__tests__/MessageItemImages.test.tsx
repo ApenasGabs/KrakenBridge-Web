@@ -75,4 +75,33 @@ describe('MessageItem — Imagens inline e anexos (Issue #210)', () => {
     const img = screen.getByRole('img', { name: 'Pixel' });
     expect(img.getAttribute('src')).toBe(dataUrl);
   });
+
+  it('renderiza planilhas e documentos anexados como card com link de download seguro', () => {
+    const message: ChatMessage = {
+      id: 'msg-user-sheet',
+      role: 'user',
+      text: 'Veja a planilha de vendas',
+      attachments: [
+        {
+          id: 'att-sheet-1',
+          name: 'vendas-q4.xlsx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          size: 15360,
+          path: '/workspace/KrakenBridge-Web/data/uploads/c1/vendas-q4.xlsx',
+          url: '/api/files/attachment?path=%2Fworkspace%2FKrakenBridge-Web%2Fdata%2Fuploads%2Fc1%2Fvendas-q4.xlsx',
+          kind: 'file'
+        }
+      ],
+      timestamp: '2026-12-04T19:05:00.000Z'
+    };
+
+    render(<MessageItem message={message} />);
+
+    const fileLink = screen.getByTestId('message-attachment-file') as HTMLAnchorElement;
+    expect(fileLink).toBeInTheDocument();
+    expect(fileLink.getAttribute('download')).toBe('vendas-q4.xlsx');
+    expect(fileLink.getAttribute('href')).toContain('/api/files/attachment?path=');
+    expect(screen.getByText('vendas-q4.xlsx')).toBeInTheDocument();
+    expect(screen.getByText(/XLSX/)).toBeInTheDocument();
+  });
 });

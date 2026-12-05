@@ -860,6 +860,38 @@ export const api = {
     return data.attachment as ChatImageAttachment;
   },
 
+  async uploadChatAttachment(file: File, conversationId?: string): Promise<ChatImageAttachment> {
+    const dataBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          resolve(reader.result);
+        } else {
+          reject(new Error('Falha ao ler arquivo selecionado.'));
+        }
+      };
+      reader.onerror = () => reject(new Error('Erro ao ler arquivo selecionado.'));
+      reader.readAsDataURL(file);
+    });
+
+    const res = await fetchWithAuth(`${getApiBase()}/files/upload-attachment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: file.name || 'arquivo',
+        mimeType: file.type || undefined,
+        dataBase64,
+        conversationId
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.attachment) {
+      throw new Error(data?.error || `Falha no upload do arquivo (HTTP ${res.status})`);
+    }
+    return data.attachment as ChatImageAttachment;
+  },
+
   async streamChat(
     payload: {
       prompt: string;
