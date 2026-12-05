@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.60.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.59.0...v1.60.0) (2026-12-05)
+
+### ✨ Features
+
+* **chat:** suportar anexo de planilhas e arquivos gerais no chat ([#244](https://github.com/ApenasGabs/KrakenBridge-Web/issues/244)) ([d563cf8](https://github.com/ApenasGabs/KrakenBridge-Web/commit/d563cf865c33b2835e148864e22a34551184d673)), closes [#243](https://github.com/ApenasGabs/KrakenBridge-Web/issues/243) [#243](https://github.com/ApenasGabs/KrakenBridge-Web/issues/243)
+
 ## [1.59.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.58.0...v1.59.0) (2026-12-02)
 
 ### ✨ Features
