@@ -1352,6 +1352,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   <span className="truncate">{imageUploadError}</span>
                   <button
                     type="button"
+                    data-testid="chat-attachment-error-dismiss-btn"
                     onClick={() => setImageUploadError(null)}
                     className="btn btn-ghost btn-xs btn-circle h-4 w-4 min-h-0"
                     aria-label="Fechar aviso de anexo"
