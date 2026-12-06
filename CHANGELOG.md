@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.60.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.0...v1.60.1) (2026-12-06)
+
+### 🐛 Bug Fixes
+
+* **cloudflare:** expose real wrangler error and detect OS keyring capability (Refs [#190](https://github.com/ApenasGabs/KrakenBridge-Web/issues/190)) ([#245](https://github.com/ApenasGabs/KrakenBridge-Web/issues/245)) ([77e5d39](https://github.com/ApenasGabs/KrakenBridge-Web/commit/77e5d39835a5b4f9555abf9d0afb7534844319d6))
+
 ## [1.60.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.59.0...v1.60.0) (2026-12-05)
 
 ### ✨ Features
