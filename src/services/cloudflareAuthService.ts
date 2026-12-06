@@ -23,9 +23,56 @@ export interface CloudflareAuthStatus {
   hasToken?: boolean;
   isOAuth?: boolean;
   keyringEnabled?: boolean;
+  keyringSupported?: boolean;
+  keyringUnavailableReason?: string;
   configPath?: string;
   error?: string;
 }
+
+export interface KeyringCapability {
+  supported: boolean;
+  reason?: string;
+}
+
+const stripAnsi = (input: string): string =>
+  input.replace(/\u001b\[[0-9;]*[a-zA-Z]/g, '');
+
+export const extractWranglerError = (
+  stdout: string,
+  stderr: string,
+  code: number | null
+): string => {
+  const cleanStderr = stripAnsi(stderr).trim();
+  const cleanStdout = stripAnsi(stdout).trim();
+  const combined = [cleanStderr, cleanStdout].filter(Boolean).join('\n');
+
+  if (combined) {
+    const lines = combined
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    const errorStartIndex = lines.findIndex(
+      (line) =>
+        line.includes('[ERROR]') ||
+        line.includes('✘') ||
+        /\bError\b/i.test(line)
+    );
+
+    if (errorStartIndex >= 0) {
+      const relevant = lines.slice(errorStartIndex).join(' ').trim();
+      return relevant.length > 500 ? `${relevant.slice(0, 497)}...` : relevant;
+    }
+
+    const snippet = lines.join(' ').trim();
+    if (snippet) {
+      const trimmedSnippet = snippet.length > 400 ? `${snippet.slice(0, 397)}...` : snippet;
+      return `Wrangler login encerrou com código ${code ?? 'desconhecido'}: ${trimmedSnippet}`;
+    }
+  }
+
+  return `Wrangler login encerrou com código ${code ?? 'desconhecido'}`;
+};
 
 export interface CloudflareDeviceFlowResult {
   userCode: string;
@@ -191,6 +238,57 @@ class CloudflareAuthService {
   }
 
   /**
+   * Detecta se o keyring do SO (secret-tool + sessão D-Bus funcional no Linux) está disponível
+   */
+  async detectKeyringCapability(): Promise<KeyringCapability> {
+    if (process.platform !== 'linux') {
+      return { supported: true };
+    }
+
+    try {
+      await execFileAsync('which', ['secret-tool'], { timeout: 2000 });
+    } catch {
+      return {
+        supported: false,
+        reason: 'Utilitário "secret-tool" (libsecret-tools) não está instalado neste ambiente Linux/container.'
+      };
+    }
+
+    if (!process.env.DBUS_SESSION_BUS_ADDRESS?.trim()) {
+      return {
+        supported: false,
+        reason: 'Sessão D-Bus de keyring (org.freedesktop.secrets) indisponível neste ambiente headless/container.'
+      };
+    }
+
+    try {
+      const { stdout } = await execFileAsync(
+        'dbus-send',
+        [
+          '--session',
+          '--dest=org.freedesktop.DBus',
+          '--type=method_call',
+          '--print-reply',
+          '/org/freedesktop/DBus',
+          'org.freedesktop.DBus.NameHasOwner',
+          'string:org.freedesktop.secrets'
+        ],
+        { timeout: 1500 }
+      );
+      if (stdout.includes('boolean false')) {
+        return {
+          supported: false,
+          reason: 'Serviço D-Bus org.freedesktop.secrets não está ativo nesta sessão.'
+        };
+      }
+    } catch {
+      // Se dbus-send não estiver disponível, confia na presença de secret-tool + DBUS_SESSION_BUS_ADDRESS
+    }
+
+    return { supported: true };
+  }
+
+  /**
    * Verifica se a preferência de keyring está habilitada
    */
   async isKeyringEnabled(): Promise<boolean> {
@@ -278,6 +376,12 @@ class CloudflareAuthService {
    */
   async getStatus(): Promise<CloudflareAuthStatus> {
     const keyringEnabled = await this.isKeyringEnabled();
+    const keyringCapability = await this.detectKeyringCapability();
+    const keyringMeta = {
+      keyringEnabled,
+      keyringSupported: keyringCapability.supported,
+      ...(keyringCapability.reason ? { keyringUnavailableReason: keyringCapability.reason } : {})
+    };
     const configPath = this.getWranglerTomlPath();
 
     try {
@@ -302,7 +406,7 @@ class CloudflareAuthService {
               authMethod: 'token',
               hasToken: true,
               isOAuth: false,
-              keyringEnabled,
+              ...keyringMeta,
               tokenStatus: 'active',
               configPath: path.join(this.getConfigDir(), 'kraken-auth.json'),
               accountId: tokenDetails.accountId,
@@ -333,7 +437,7 @@ class CloudflareAuthService {
               authMethod: 'oauth',
               hasToken: true,
               isOAuth: true,
-              keyringEnabled,
+              ...keyringMeta,
               tokenStatus: 'active',
               configPath,
               accountId: details.accountId,
@@ -354,7 +458,7 @@ class CloudflareAuthService {
               authMethod: 'oauth',
               hasToken: true,
               isOAuth: true,
-              keyringEnabled,
+              ...keyringMeta,
               tokenStatus: 'active',
               configPath,
               accountId: details.accountId,
@@ -367,7 +471,7 @@ class CloudflareAuthService {
       }
 
       // 3. Verificação com keyring ativo ou credenciais encriptadas
-      if (keyringEnabled) {
+      if (keyringEnabled && keyringCapability.supported) {
         const whoami = await this.queryWranglerWhoami();
         if (whoami && whoami.loggedIn) {
           const isOAuth = whoami.authType?.toLowerCase().includes('oauth') ?? true;
@@ -376,7 +480,7 @@ class CloudflareAuthService {
             authMethod: isOAuth ? 'oauth' : 'token',
             hasToken: true,
             isOAuth,
-            keyringEnabled: true,
+            ...keyringMeta,
             tokenStatus: 'active',
             configPath: 'OS Keyring',
             accountId: whoami.accounts?.[0]?.id,
@@ -392,7 +496,7 @@ class CloudflareAuthService {
         authMethod: 'none',
         hasToken: false,
         isOAuth: false,
-        keyringEnabled,
+        ...keyringMeta,
         configPath
       };
     } catch (err) {
@@ -402,7 +506,7 @@ class CloudflareAuthService {
         authMethod: 'none',
         hasToken: false,
         isOAuth: false,
-        keyringEnabled,
+        ...keyringMeta,
         configPath,
         error: (err as Error).message
       };
@@ -502,7 +606,8 @@ class CloudflareAuthService {
 
     return new Promise<CloudflareDeviceFlowResult>((resolve, reject) => {
       let resolved = false;
-      let outputBuffer = '';
+      let stdoutBuffer = '';
+      let stderrBuffer = '';
 
       const timeoutId = setTimeout(() => {
         if (!resolved) {
@@ -515,11 +620,11 @@ class CloudflareAuthService {
 
       child.stdout?.on('data', (data) => {
         const chunk = data.toString();
-        outputBuffer += chunk;
+        stdoutBuffer += chunk;
 
         // Procura URL e código gerados pelo Wrangler
-        const urlMatch = outputBuffer.match(/https:\/\/dash\.cloudflare\.com\/oauth2\/device[^\s]*/);
-        const codeMatch = outputBuffer.match(/enter the code:\s*\n*\s*([A-Za-z0-9_-]+)/i);
+        const urlMatch = stdoutBuffer.match(/https:\/\/dash\.cloudflare\.com\/oauth2\/device[^\s]*/);
+        const codeMatch = stdoutBuffer.match(/enter the code:\s*\n*\s*([A-Za-z0-9_-]+)/i);
 
         if (urlMatch && codeMatch && !resolved) {
           resolved = true;
@@ -544,14 +649,7 @@ class CloudflareAuthService {
       });
 
       child.stderr?.on('data', (data) => {
-        const errChunk = data.toString();
-        if (errChunk.includes('Error') && !resolved) {
-          resolved = true;
-          clearTimeout(timeoutId);
-          sessionState.status = 'error';
-          sessionState.error = errChunk;
-          reject(new Error(errChunk));
-        }
+        stderrBuffer += data.toString();
       });
 
       child.on('close', async (code) => {
@@ -568,7 +666,7 @@ class CloudflareAuthService {
           }
         } else if (sessionState.status === 'pending') {
           sessionState.status = 'error';
-          sessionState.error = `Wrangler login encerrou com código ${code}`;
+          sessionState.error = extractWranglerError(stdoutBuffer, stderrBuffer, code);
           if (!resolved) {
             resolved = true;
             reject(new Error(sessionState.error));

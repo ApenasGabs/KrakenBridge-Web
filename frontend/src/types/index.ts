@@ -115,6 +115,8 @@ export interface CloudflareAuthStatus {
   hasToken?: boolean;
   isOAuth?: boolean;
   keyringEnabled?: boolean;
+  keyringSupported?: boolean;
+  keyringUnavailableReason?: string;
   configPath?: string;
   error?: string;
 }

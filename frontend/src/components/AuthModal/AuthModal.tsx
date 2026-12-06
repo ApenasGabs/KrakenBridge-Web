@@ -626,12 +626,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   // Iniciar Device Code Flow da Cloudflare / Wrangler
+  const cfKeyringSupported = status?.cloudflare?.keyringSupported !== false;
+  const cfKeyringUnavailableReason = status?.cloudflare?.keyringUnavailableReason;
+
   const handleStartCloudflareDevice = async () => {
     setLoading(true);
     setMessage(null);
     setCfUserCode('');
     try {
-      const res = await api.startCloudflareDeviceFlow(cfUseKeyring);
+      const res = await api.startCloudflareDeviceFlow(cfKeyringSupported ? cfUseKeyring : false);
       if (res.success && res.userCode) {
         setCfUserCode(res.userCode);
         setCfVerifyUri(res.verificationUri || 'https://dash.cloudflare.com/oauth2/device');
@@ -1615,11 +1618,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               {!cfPolling ? (
                 <div className="space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <label className="cursor-pointer label p-0 gap-2">
+                  <div className="space-y-1.5">
+                    <label
+                      className={`label p-0 gap-2 justify-start ${
+                        cfKeyringSupported ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                      }`}
+                    >
                       <input
                         type="checkbox"
-                        checked={cfUseKeyring}
+                        data-testid="cloudflare-use-keyring-checkbox"
+                        checked={cfKeyringSupported && cfUseKeyring}
+                        disabled={!cfKeyringSupported}
                         onChange={(e) => setCfUseKeyring(e.target.checked)}
                         className="checkbox checkbox-xs checkbox-primary"
                       />
@@ -1627,6 +1636,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         Armazenar credenciais no Keyring seguro do SO (<code className="font-mono text-[10px]">--use-keyring</code>)
                       </span>
                     </label>
+                    {!cfKeyringSupported && (
+                      <div
+                        role="alert"
+                        data-testid="cloudflare-keyring-unavailable-alert"
+                        className="alert alert-warning py-2 px-3 text-[11px] leading-snug rounded-lg"
+                      >
+                        <div>
+                          <span className="font-semibold">Keyring do SO indisponível neste ambiente:</span>{' '}
+                          {cfKeyringUnavailableReason || 'secret-tool ou sessão D-Bus não detectados.'}{' '}
+                          Usando fallback seguro em arquivo (<code className="font-mono text-[10px]">0600</code>) no volume persistente com{' '}
+                          <code className="font-mono text-[10px]">--no-use-keyring</code>.
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <button
