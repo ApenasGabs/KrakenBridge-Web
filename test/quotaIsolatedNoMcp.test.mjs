@@ -165,4 +165,84 @@ describe('QuotaService Isolated HOME without MCPs (#246)', () => {
       accountService.getActiveEmail = origGetActiveEmail;
     }
   });
+
+  test('buildIsolatedAgyEnv sobrescreve variáveis de config/MCP e remove sessões herdadas do host', () => {
+    const prevAppData = process.env.ANTIGRAVITY_APP_DATA_DIR;
+    const prevGeminiCfg = process.env.GEMINI_CONFIG_DIR;
+    const prevXdg = process.env.XDG_CONFIG_HOME;
+    const prevLs = process.env.ANTIGRAVITY_LS_ADDRESS;
+    const prevCsrf = process.env.ANTIGRAVITY_CSRF_TOKEN;
+
+    process.env.ANTIGRAVITY_APP_DATA_DIR = '/root/.gemini/antigravity-cli';
+    process.env.GEMINI_CONFIG_DIR = '/root/.gemini/config';
+    process.env.XDG_CONFIG_HOME = '/root/.config';
+    process.env.ANTIGRAVITY_LS_ADDRESS = '127.0.0.1:9999';
+    process.env.ANTIGRAVITY_CSRF_TOKEN = 'leak-token';
+
+    try {
+      const fakeHome = '/tmp/kraken-quota-home-test';
+      const env = quotaService.buildIsolatedAgyEnv(fakeHome);
+      assert.equal(env.HOME, fakeHome);
+      assert.equal(env.ANTIGRAVITY_APP_DATA_DIR, path.join(fakeHome, '.gemini', 'antigravity-cli'));
+      assert.equal(env.GEMINI_CONFIG_DIR, path.join(fakeHome, '.gemini', 'config'));
+      assert.equal(env.XDG_CONFIG_HOME, path.join(fakeHome, '.config'));
+      assert.equal(env.SKILL_SCOUT_INTERNAL, '1');
+      assert.equal(env.ANTIGRAVITY_LS_ADDRESS, undefined);
+      assert.equal(env.ANTIGRAVITY_CSRF_TOKEN, undefined);
+    } finally {
+      if (prevAppData === undefined) delete process.env.ANTIGRAVITY_APP_DATA_DIR; else process.env.ANTIGRAVITY_APP_DATA_DIR = prevAppData;
+      if (prevGeminiCfg === undefined) delete process.env.GEMINI_CONFIG_DIR; else process.env.GEMINI_CONFIG_DIR = prevGeminiCfg;
+      if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevXdg;
+      if (prevLs === undefined) delete process.env.ANTIGRAVITY_LS_ADDRESS; else process.env.ANTIGRAVITY_LS_ADDRESS = prevLs;
+      if (prevCsrf === undefined) delete process.env.ANTIGRAVITY_CSRF_TOKEN; else process.env.ANTIGRAVITY_CSRF_TOKEN = prevCsrf;
+    }
+  });
+
+  test('cleanupQuotaHome remove diretório efêmero mesmo quando executeAgyUsage lança erro', async () => {
+    const origExecute = quotaService.executeAgyUsage.bind(quotaService);
+    const failedHomes = [];
+
+    quotaService.executeAgyUsage = async (homeDir) => {
+      failedHomes.push(homeDir);
+      throw new Error('simulated agy failure');
+    };
+
+    try {
+      await quotaService.fetchLiveQuotaFromGoogle(true);
+      await quotaService.fetchLiveQuotaForAccount('saved@example.com', true);
+
+      assert.equal(failedHomes.length, 2);
+      for (const h of failedHomes) {
+        const stillExists = await fs.access(h).then(() => true).catch(() => false);
+        assert.equal(stillExists, false, `Diretório ${h} deveria ter sido removido mesmo em erro`);
+      }
+    } finally {
+      quotaService.executeAgyUsage = origExecute;
+    }
+  });
+
+  test('prepareQuotaHome respeita alteração dinâmica de AGY_TOKEN_PATH para conta ativa ainda não salva em accounts/', async () => {
+    const dynamicTokenPath = path.join(tmpDir, 'dynamic-active-token');
+    const dynamicTokenRaw = JSON.stringify({
+      id_token: makeFakeJwt('dynamic-active@example.com'),
+      token: { access_token: 'tok-dyn' },
+    });
+    await fs.writeFile(dynamicTokenPath, dynamicTokenRaw, { encoding: 'utf8', mode: 0o600 });
+
+    const prevTokenPath = process.env.AGY_TOKEN_PATH;
+    process.env.AGY_TOKEN_PATH = dynamicTokenPath;
+
+    let quotaHome = null;
+    try {
+      quotaHome = await accountService.prepareQuotaHome('dynamic-active@example.com');
+      const written = await fs.readFile(
+        path.join(quotaHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+        'utf8'
+      );
+      assert.equal(written, dynamicTokenRaw);
+    } finally {
+      if (prevTokenPath === undefined) delete process.env.AGY_TOKEN_PATH; else process.env.AGY_TOKEN_PATH = prevTokenPath;
+      if (quotaHome) await fs.rm(quotaHome, { recursive: true, force: true });
+    }
+  });
 });

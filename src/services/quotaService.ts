@@ -238,12 +238,30 @@ class QuotaService {
   }
 
   /**
+   * Monta variáveis de ambiente isoladas para impedir que o CLI `agy` herde
+   * diretórios de config/MCP ou sessões do processo pai.
+   */
+  buildIsolatedAgyEnv(quotaHome: string): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: quotaHome,
+      ANTIGRAVITY_APP_DATA_DIR: path.join(quotaHome, '.gemini', 'antigravity-cli'),
+      GEMINI_CONFIG_DIR: path.join(quotaHome, '.gemini', 'config'),
+      XDG_CONFIG_HOME: path.join(quotaHome, '.config'),
+      SKILL_SCOUT_INTERNAL: '1'
+    };
+    delete env.ANTIGRAVITY_LS_ADDRESS;
+    delete env.ANTIGRAVITY_CSRF_TOKEN;
+    return env;
+  }
+
+  /**
    * Executa `agy usage --json` em um diretório HOME isolado sem servidores MCP.
    */
   async executeAgyUsage(quotaHome: string, timeoutMs = 15000): Promise<string> {
     const { stdout } = await execFilePromise('agy', ['usage', '--json'], {
       cwd: quotaHome,
-      env: { ...process.env, HOME: quotaHome },
+      env: this.buildIsolatedAgyEnv(quotaHome),
       timeout: timeoutMs
     });
     return stdout;
