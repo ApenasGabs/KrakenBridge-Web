@@ -1,6 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import util from 'util';
 import type { 
   TokenUsageRecord, 
@@ -20,7 +20,7 @@ import { calculateTokenCostUsd, roundUsd } from '../utils/modelPricing.js';
 import { saoPauloDayKey } from '../utils/saoPauloDay.js';
 import type { ExternalUsageItem, StatsOptions } from '../types/quota.js';
 
-const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 
 const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
 const QUOTA_FILE = path.join(DATA_DIR, 'quota_history.json');
@@ -226,7 +226,49 @@ class QuotaService {
   }
 
   /**
-   * Consulta a cota 100% oficial e global diretamente pelo CLI agy via /usage
+   * Remove diretório HOME efêmero criado para consulta de cotas sem MCPs.
+   */
+  private async cleanupQuotaHome(quotaHome: string | null): Promise<void> {
+    if (!quotaHome) return;
+    try {
+      await fs.rm(quotaHome, { recursive: true, force: true });
+    } catch (rmErr) {
+      console.warn('[QuotaService] Falha ao remover quotaHome temporário:', (rmErr as Error).message);
+    }
+  }
+
+  /**
+   * Monta variáveis de ambiente isoladas para impedir que o CLI `agy` herde
+   * diretórios de config/MCP ou sessões do processo pai.
+   */
+  buildIsolatedAgyEnv(quotaHome: string): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: quotaHome,
+      ANTIGRAVITY_APP_DATA_DIR: path.join(quotaHome, '.gemini', 'antigravity-cli'),
+      GEMINI_CONFIG_DIR: path.join(quotaHome, '.gemini', 'config'),
+      XDG_CONFIG_HOME: path.join(quotaHome, '.config'),
+      SKILL_SCOUT_INTERNAL: '1'
+    };
+    delete env.ANTIGRAVITY_LS_ADDRESS;
+    delete env.ANTIGRAVITY_CSRF_TOKEN;
+    return env;
+  }
+
+  /**
+   * Executa `agy usage --json` em um diretório HOME isolado sem servidores MCP.
+   */
+  async executeAgyUsage(quotaHome: string, timeoutMs = 15000): Promise<string> {
+    const { stdout } = await execFilePromise('agy', ['usage', '--json'], {
+      cwd: quotaHome,
+      env: this.buildIsolatedAgyEnv(quotaHome),
+      timeout: timeoutMs
+    });
+    return stdout;
+  }
+
+  /**
+   * Consulta a cota 100% oficial e global diretamente pelo CLI agy via `agy usage --json` (sem MCPs)
    */
   async fetchLiveQuotaFromGoogle(force = false): Promise<InternalQuotaState> {
     const now = Date.now();
@@ -238,11 +280,10 @@ class QuotaService {
     if (this.isFetchingFromAgy) return this.state;
     this.isFetchingFromAgy = true;
 
+    let quotaHome: string | null = null;
     try {
-      const { stdout } = await execPromise('agy --print "/usage" --output-format json', {
-        env: { ...process.env, HOME: '/root' },
-        timeout: 15000
-      });
+      quotaHome = await accountService.prepareQuotaHome();
+      const stdout = await this.executeAgyUsage(quotaHome, 15000);
 
       const parsed = JSON.parse(stdout.trim());
       const rawGroups = parsed?.command?.data?.groups || [];
@@ -324,6 +365,7 @@ class QuotaService {
     } catch (err) {
       console.warn('[QuotaService] Consulta oficial ao vivo pelo agy falhou ou demorou:', (err as Error).message);
     } finally {
+      await this.cleanupQuotaHome(quotaHome);
       this.isFetchingFromAgy = false;
     }
 
@@ -977,16 +1019,10 @@ class QuotaService {
       return cached.groups;
     }
 
+    let quotaHome: string | null = null;
     try {
-      let envHome = '/root';
-      if (email && (!activeEmail || email.toLowerCase() !== activeEmail.toLowerCase())) {
-        envHome = await accountService.prepareAccountHome(email);
-      }
-
-      const { stdout } = await execPromise('agy --print "/usage" --output-format json', {
-        env: { ...process.env, HOME: envHome },
-        timeout: 12000
-      });
+      quotaHome = await accountService.prepareQuotaHome(targetEmail);
+      const stdout = await this.executeAgyUsage(quotaHome, 12000);
 
       const parsed = JSON.parse(stdout.trim());
       const rawGroups = parsed?.command?.data?.groups || [];
@@ -1046,6 +1082,8 @@ class QuotaService {
         });
         return cached.groups;
       }
+    } finally {
+      await this.cleanupQuotaHome(quotaHome);
     }
 
     // Se falhou ou cache não existe, retorna cotas do estado atual como fallback
