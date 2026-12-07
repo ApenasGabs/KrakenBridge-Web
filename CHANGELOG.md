@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.60.2](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.1...v1.60.2) (2026-12-07)
+
+### 🐛 Bug Fixes
+
+* **quota:** isolar execução do QuotaService (agy usage) sem carregar servidores MCP ([#247](https://github.com/ApenasGabs/KrakenBridge-Web/issues/247)) ([d2f2767](https://github.com/ApenasGabs/KrakenBridge-Web/commit/d2f27678d5ef825d55420c21e24ec98270af600c)), closes [#246](https://github.com/ApenasGabs/KrakenBridge-Web/issues/246) [#246](https://github.com/ApenasGabs/KrakenBridge-Web/issues/246) [#246](https://github.com/ApenasGabs/KrakenBridge-Web/issues/246)
+
 ## [1.60.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.0...v1.60.1) (2026-12-06)
 
 ### 🐛 Bug Fixes
