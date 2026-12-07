@@ -1,4 +1,5 @@
 import fs from 'fs/promises';
+import os from 'os';
 import path from 'path';
 import type { JwtPayload, AccountInfo, SavedAccount } from '../types/account.js';
 
@@ -9,7 +10,10 @@ function getDataDir(): string {
 function getAccountsDir(): string {
   return path.join(getDataDir(), 'accounts');
 }
-const TOKEN_PATH = process.env.AGY_TOKEN_PATH || '/root/.gemini/antigravity-cli/antigravity-oauth-token';
+function getTokenPath(): string {
+  return process.env.AGY_TOKEN_PATH || '/root/.gemini/antigravity-cli/antigravity-oauth-token';
+}
+const TOKEN_PATH = getTokenPath();
 
 function sanitizeEmail(email?: string | null): string {
   return (email || 'unknown').toLowerCase().replace(/[^a-z0-9._-]/g, '_');
@@ -314,7 +318,7 @@ class AccountService {
         }
       }
 
-      // Escreve o token espec?fico desta conta
+      // Escreve o token específico desta conta
       const isolatedTokenPath = path.join(cliDir, 'antigravity-oauth-token');
       await fs.writeFile(isolatedTokenPath, record.raw, { encoding: 'utf8', mode: 0o600 });
 
@@ -323,6 +327,65 @@ class AccountService {
       console.error(`[AccountService] Falha ao preparar HOME para ${email}:`, (e as Error).message);
       return process.env.HOME || '/root';
     }
+  }
+
+  /**
+   * Prepara um diretório HOME mínimo, efêmero e isolado (sem servidores MCP, hooks ou symlinks de config)
+   * exclusivamente para consultar cotas via `agy usage --json`.
+   * O chamador é responsável por remover o diretório retornado no `finally`.
+   */
+  async prepareQuotaHome(email?: string | null): Promise<string> {
+    const safeDirName = email ? sanitizeEmail(email) : '_active';
+    const quotaHome = await fs.mkdtemp(path.join(os.tmpdir(), `kraken-quota-home-${safeDirName}-`));
+    await fs.chmod(quotaHome, 0o700);
+    const geminiDir = path.join(quotaHome, '.gemini');
+    const cliDir = path.join(geminiDir, 'antigravity-cli');
+    const configDir = path.join(geminiDir, 'config');
+
+    await fs.mkdir(cliDir, { recursive: true, mode: 0o700 });
+    await fs.mkdir(configDir, { recursive: true, mode: 0o700 });
+
+    const emptyMcpConfig = '{"mcpServers":{}}\n';
+    const emptySettings = '{}\n';
+
+    await Promise.all([
+      fs.writeFile(path.join(cliDir, 'mcp_config.json'), emptyMcpConfig, 'utf8'),
+      fs.writeFile(path.join(geminiDir, 'mcp_config.json'), emptyMcpConfig, 'utf8'),
+      fs.writeFile(path.join(configDir, 'mcp_config.json'), emptyMcpConfig, 'utf8'),
+      fs.writeFile(path.join(cliDir, 'settings.json'), emptySettings, 'utf8'),
+      fs.writeFile(path.join(geminiDir, 'settings.json'), emptySettings, 'utf8'),
+    ]);
+
+    let tokenRaw: string | null = null;
+    try {
+      if (email) {
+        await this.init();
+        const targetFile = path.join(getAccountsDir(), `${sanitizeEmail(email)}.json`);
+        const savedContent = await fs.readFile(targetFile, 'utf8').catch(() => null);
+        if (savedContent) {
+          const record = JSON.parse(savedContent) as StoredAccountRecord;
+          if (record?.raw) {
+            tokenRaw = record.raw;
+          }
+        } else {
+          const activeEmail = await this.getActiveEmail().catch(() => null);
+          if (activeEmail && activeEmail.toLowerCase() === email.toLowerCase()) {
+            tokenRaw = await fs.readFile(getTokenPath(), 'utf8').catch(() => null);
+          }
+        }
+      } else {
+        tokenRaw = await fs.readFile(getTokenPath(), 'utf8').catch(() => null);
+      }
+    } catch (e) {
+      console.warn(`[AccountService] Falha ao ler token para quotaHome (${safeDirName}):`, (e as Error).message);
+    }
+
+    const isolatedTokenPath = path.join(cliDir, 'antigravity-oauth-token');
+    if (tokenRaw) {
+      await fs.writeFile(isolatedTokenPath, tokenRaw, { encoding: 'utf8', mode: 0o600 });
+    }
+
+    return quotaHome;
   }
 }
 
