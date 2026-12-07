@@ -226,6 +226,18 @@ class QuotaService {
   }
 
   /**
+   * Remove diretório HOME efêmero criado para consulta de cotas sem MCPs.
+   */
+  private async cleanupQuotaHome(quotaHome: string | null): Promise<void> {
+    if (!quotaHome) return;
+    try {
+      await fs.rm(quotaHome, { recursive: true, force: true });
+    } catch (rmErr) {
+      console.warn('[QuotaService] Falha ao remover quotaHome temporário:', (rmErr as Error).message);
+    }
+  }
+
+  /**
    * Executa `agy usage --json` em um diretório HOME isolado sem servidores MCP.
    */
   async executeAgyUsage(quotaHome: string, timeoutMs = 15000): Promise<string> {
@@ -335,9 +347,7 @@ class QuotaService {
     } catch (err) {
       console.warn('[QuotaService] Consulta oficial ao vivo pelo agy falhou ou demorou:', (err as Error).message);
     } finally {
-      if (quotaHome) {
-        await fs.rm(quotaHome, { recursive: true, force: true }).catch(() => {});
-      }
+      await this.cleanupQuotaHome(quotaHome);
       this.isFetchingFromAgy = false;
     }
 
@@ -1055,9 +1065,7 @@ class QuotaService {
         return cached.groups;
       }
     } finally {
-      if (quotaHome) {
-        await fs.rm(quotaHome, { recursive: true, force: true }).catch(() => {});
-      }
+      await this.cleanupQuotaHome(quotaHome);
     }
 
     // Se falhou ou cache não existe, retorna cotas do estado atual como fallback

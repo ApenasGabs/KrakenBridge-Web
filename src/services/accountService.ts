@@ -10,9 +10,7 @@ function getDataDir(): string {
 function getAccountsDir(): string {
   return path.join(getDataDir(), 'accounts');
 }
-function getTokenPath(): string {
-  return process.env.AGY_TOKEN_PATH || '/root/.gemini/antigravity-cli/antigravity-oauth-token';
-}
+const getTokenPath = (): string => process.env.AGY_TOKEN_PATH || '/root/.gemini/antigravity-cli/antigravity-oauth-token';
 const TOKEN_PATH = getTokenPath();
 
 function sanitizeEmail(email?: string | null): string {
