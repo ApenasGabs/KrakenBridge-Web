@@ -5,6 +5,16 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.60.3](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.2...v1.60.3) (2026-12-08)
+
+### 🐛 Bug Fixes
+
+* **sla:** require spec-code-review and PR comment resolution in 2h SLA mandate (Refs [#250](https://github.com/ApenasGabs/KrakenBridge-Web/issues/250)) ([#251](https://github.com/ApenasGabs/KrakenBridge-Web/issues/251)) ([e9273e3](https://github.com/ApenasGabs/KrakenBridge-Web/commit/e9273e35dfbfe4a4fe9fb4c7a423615c3b4fa8b5))
+
+### 📚 Documentation
+
+* **identity:** enforce pre-gate reviewer check before manual approval (Refs [#248](https://github.com/ApenasGabs/KrakenBridge-Web/issues/248)) ([#249](https://github.com/ApenasGabs/KrakenBridge-Web/issues/249)) ([fc39fcb](https://github.com/ApenasGabs/KrakenBridge-Web/commit/fc39fcbd241edcc08bd25691e29fbe73d07f8dd6))
+
 ## [1.60.2](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.1...v1.60.2) (2026-12-07)
 
 ### 🐛 Bug Fixes
