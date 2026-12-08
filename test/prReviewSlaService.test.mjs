@@ -151,6 +151,19 @@ test('PrReviewSlaService: deve detectar timeout de 2h, criar tarefa no Paperclip
   assert.ok(issueBody.title.includes('Revisão autônoma do PR #42'));
   assert.equal(issueBody.assigneeAgentId, '217c4ccc-e831-4d0e-bf70-a0266f7ceb15'); // Kraken Sentinel
   assert.equal(issueBody.priority, 'high');
+  assert.ok(issueBody.description.includes('spec-code-review.mjs'), 'Mandato deve exigir execução do spec-code-review.mjs');
+  assert.ok(
+    issueBody.description.includes('gh pr view 42 -R ApenasGabs/meuestoque --json comments,reviews'),
+    'Mandato deve exigir leitura de comments e reviews do PR'
+  );
+  assert.ok(
+    issueBody.description.includes('gh api repos/ApenasGabs/meuestoque/pulls/42/comments'),
+    'Mandato deve exigir leitura de comentários inline do PR'
+  );
+  assert.ok(
+    issueBody.description.includes('NUNCA confiar apenas no status `SUCCESS` de checks advisory'),
+    'Mandato deve proibir confiar apenas em SUCCESS de checks advisory'
+  );
 
   // Valida wakeup do Sentinel
   const wakeupCall = paperclipCalls.find(c => c.url.includes('/wakeup'));
