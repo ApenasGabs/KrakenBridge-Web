@@ -5,6 +5,13 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.60.4](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.3...v1.60.4) (2026-12-09)
+
+### 🐛 Bug Fixes
+
+* **merge:** padronizar merge de PRs para merge commit (--merge) em vez de squash (Refs [#252](https://github.com/ApenasGabs/KrakenBridge-Web/issues/252)) ([83cea8e](https://github.com/ApenasGabs/KrakenBridge-Web/commit/83cea8e444a392b01acb1b4b95a1d685c2081fbc))
+* **ui:** adicionar data-testid no botão de merge de PR (Refs [#252](https://github.com/ApenasGabs/KrakenBridge-Web/issues/252)) ([71e3673](https://github.com/ApenasGabs/KrakenBridge-Web/commit/71e367388c29bb393a7af1660ca32aa07881b9f5))
+
 ## [1.60.3](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.2...v1.60.3) (2026-12-08)
 
 ### 🐛 Bug Fixes
