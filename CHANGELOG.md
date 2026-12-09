@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.61.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.4...v1.61.0) (2026-12-09)
+
+### ✨ Features
+
+* **browser-live:** adicionar pop-up de visualização ao vivo do Browserless via CDP (Refs [#254](https://github.com/ApenasGabs/KrakenBridge-Web/issues/254)) ([633f2d1](https://github.com/ApenasGabs/KrakenBridge-Web/commit/633f2d1ab5b1836fc6af7e33fc74ec0d57c3f7c2))
+
 ## [1.60.4](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.3...v1.60.4) (2026-12-09)
 
 ### 🐛 Bug Fixes
