@@ -19,6 +19,7 @@ import { notificationsRouter } from './routes/notifications.js';
 import { coucouRouter } from './routes/coucou.js';
 import { crawlerRouter } from './routes/crawler.js';
 import { paperclipRouter } from './routes/paperclip.js';
+import { browserLiveRouter } from './routes/browserLive.js';
 import { evolutionService } from './services/evolutionService.js';
 import { telemetryService } from './services/telemetryService.js';
 import { workspaceManager } from './services/workspaceManager.js';
@@ -184,6 +185,7 @@ const registerRoutes = (prefix: string) => {
   app.use(`${prefix}/coucou`, coucouRouter);
   app.use(`${prefix}/crawler`, crawlerRouter);
   app.use(`${prefix}/paperclip`, paperclipRouter);
+  app.use(`${prefix}/browser-live`, browserLiveRouter);
 
   app.post(`${prefix}/stop`, (_req: Request, res: Response) => res.redirect(307, `${prefix}/chat/stop`));
 

@@ -20,7 +20,8 @@ import {
   GitBranch,
   Droplets,
   Building2,
-  ExternalLink
+  ExternalLink,
+  Monitor
 } from 'lucide-react';
 import { formatWaterLiters, useWaterMetrics } from '../../utils/waterConsumption';
 import { useViewport } from '../../hooks/useViewport';
@@ -45,6 +46,9 @@ interface HeaderProps {
   systemVersion?: string;
   codeServerPort?: number;
   workspaceDir?: string;
+  isBrowserLiveOpen?: boolean;
+  browserLiveCount?: number;
+  onToggleBrowserLive?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -66,7 +70,10 @@ export const Header: React.FC<HeaderProps> = ({
   hasUpdate,
   systemVersion,
   codeServerPort = 8089,
-  workspaceDir = '/workspace'
+  workspaceDir = '/workspace',
+  isBrowserLiveOpen = false,
+  browserLiveCount = 0,
+  onToggleBrowserLive
 }) => {
   const [showWaterMetrics] = useWaterMetrics();
   const { isMobile, isDesktop } = useViewport();
@@ -271,6 +278,35 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </button>
 
+        {/* Botão de Visualização ao Vivo do Navegador (Browserless CDP) */}
+        {onToggleBrowserLive && (
+          <button
+            data-testid="header-browser-live-btn"
+            onClick={onToggleBrowserLive}
+            className={`!hidden lg:!inline-flex btn btn-sm w-auto px-2 gap-1 text-xs transition-colors ${
+              isBrowserLiveOpen
+                ? 'btn-primary/15 text-primary bg-primary/10 border border-primary/30'
+                : browserLiveCount > 0
+                  ? 'btn-ghost text-error hover:bg-error/10 border border-error/30'
+                  : 'btn-ghost text-base-content/70 hover:text-primary'
+            }`}
+            title={
+              browserLiveCount > 0
+                ? `Navegador ao vivo (${browserLiveCount} aba${browserLiveCount > 1 ? 's' : ''} ativa${browserLiveCount > 1 ? 's' : ''})`
+                : 'Abrir visualização ao vivo do navegador do Kraken'
+            }
+          >
+            <Monitor className={`w-3.5 h-3.5 ${browserLiveCount > 0 ? 'text-error' : 'text-info'}`} />
+            <span className="hidden 2xl:inline">Browser</span>
+            {browserLiveCount > 0 && (
+              <span className="badge badge-xs badge-error font-mono gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+                {browserLiveCount}
+              </span>
+            )}
+          </button>
+        )}
+
         {/* Botão de Servidores MCP */}
         <button
           data-testid="header-mcp-btn"
@@ -407,6 +443,19 @@ export const Header: React.FC<HeaderProps> = ({
       ) : (
       /* Lado Direito Mobile & Tablet (< 1024px): Chip Cotas/Tokens + Tema + Auth + Menu Dropdown [...] */
       <div className="flex lg:hidden items-center gap-1 shrink-0">
+        {onToggleBrowserLive && browserLiveCount > 0 && (
+          <button
+            data-testid="header-browser-live-chip-mobile"
+            onClick={onToggleBrowserLive}
+            className="btn btn-xs h-8 px-1.5 gap-1 rounded-lg border border-error/40 bg-error/10 text-error font-mono text-[11px]"
+            title={`Navegador ao vivo (${browserLiveCount} aba${browserLiveCount > 1 ? 's' : ''})`}
+          >
+            <Monitor className="w-3.5 h-3.5 shrink-0" />
+            <span className="w-1.5 h-1.5 rounded-full bg-error animate-pulse shrink-0" />
+            <span>{browserLiveCount}</span>
+          </button>
+        )}
+
         {/* Chip Compacto de Cotas & Tokens / Água (evita sobreposição do balão no chat mobile) */}
         <button 
           data-testid={isMobile ? 'header-quota-chip-mobile' : 'header-quota-btn'}
@@ -484,6 +533,23 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </button>
             </li>
+            {onToggleBrowserLive && (
+              <li>
+                <button
+                  data-testid="header-browser-live-btn-mobile"
+                  onClick={() => { onToggleBrowserLive(); (document.activeElement as HTMLElement)?.blur(); }}
+                  className="flex items-center justify-between py-2"
+                >
+                  <span className="flex items-center gap-2">
+                    <Monitor className={`w-4 h-4 ${browserLiveCount > 0 ? 'text-error' : 'text-info'}`} />
+                    Navegador ao Vivo
+                  </span>
+                  {browserLiveCount > 0 && (
+                    <span className="badge badge-xs badge-error font-mono">{browserLiveCount}</span>
+                  )}
+                </button>
+              </li>
+            )}
             <li>
               <button 
                 onClick={() => { onOpenMcp?.(); (document.activeElement as HTMLElement)?.blur(); }} 

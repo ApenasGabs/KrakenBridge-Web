@@ -30,7 +30,10 @@ import type {
   PaperclipStateSnapshot,
   PaperclipTimelineEvent,
   BatchItemDecision,
-  BatchDispatchResult
+  BatchDispatchResult,
+  BrowserLiveFrame,
+  BrowserLiveSessionsResponse,
+  BrowserLiveStatusPayload
 } from '../types';
 
 export interface SSECallbacks {
@@ -1492,6 +1495,65 @@ export const api = {
 
     es.onerror = (err) => {
       if (onError) onError(err);
+    };
+
+    return es;
+  },
+
+  async getBrowserLiveSessions(targetId?: string | null): Promise<BrowserLiveSessionsResponse> {
+    const query = targetId ? `?targetId=${encodeURIComponent(targetId)}` : '';
+    const res = await fetchWithAuth(`${getApiBase()}/browser-live/sessions${query}`);
+    if (!res.ok) throw new Error('Falha ao consultar sessões do navegador ao vivo');
+    return res.json();
+  },
+
+  createBrowserLiveEventSource(
+    options: { targetId?: string | null; quality?: number; maxWidth?: number; maxHeight?: number },
+    callbacks: {
+      onSessions?: (data: BrowserLiveSessionsResponse) => void;
+      onFrame?: (frame: BrowserLiveFrame) => void;
+      onStatus?: (status: BrowserLiveStatusPayload) => void;
+      onError?: (err: Event | unknown) => void;
+    }
+  ): EventSource {
+    const params = new URLSearchParams();
+    const token = getStoredPinToken();
+    if (token) params.set('token', token);
+    if (options.targetId) params.set('targetId', options.targetId);
+    if (options.quality) params.set('quality', String(options.quality));
+    if (options.maxWidth) params.set('maxWidth', String(options.maxWidth));
+    if (options.maxHeight) params.set('maxHeight', String(options.maxHeight));
+
+    const query = params.toString();
+    const url = `${getApiBase()}/browser-live/stream${query ? `?${query}` : ''}`;
+    const es = new EventSource(url);
+
+    es.addEventListener('sessions', (e: MessageEvent) => {
+      try {
+        callbacks.onSessions?.(JSON.parse(e.data) as BrowserLiveSessionsResponse);
+      } catch (err) {
+        console.warn('[SSE] Erro ao deserializar sessões do BrowserLive:', err);
+      }
+    });
+
+    es.addEventListener('frame', (e: MessageEvent) => {
+      try {
+        callbacks.onFrame?.(JSON.parse(e.data) as BrowserLiveFrame);
+      } catch (err) {
+        console.warn('[SSE] Erro ao deserializar frame do BrowserLive:', err);
+      }
+    });
+
+    es.addEventListener('status', (e: MessageEvent) => {
+      try {
+        callbacks.onStatus?.(JSON.parse(e.data) as BrowserLiveStatusPayload);
+      } catch (err) {
+        console.warn('[SSE] Erro ao deserializar status do BrowserLive:', err);
+      }
+    });
+
+    es.onerror = (err) => {
+      callbacks.onError?.(err);
     };
 
     return es;
