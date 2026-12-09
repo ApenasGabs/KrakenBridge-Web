@@ -28,6 +28,7 @@ import { MemoryView } from './components/MemoryView/MemoryView';
 import { OfficeView } from './components/OfficeView/OfficeView';
 import { AuthModal } from './components/AuthModal/AuthModal';
 import { QuotaBubble } from './components/QuotaBubble/QuotaBubble';
+import { BrowserLivePopup } from './components/BrowserLivePopup/BrowserLivePopup';
 import { McpModal } from './components/McpModal/McpModal';
 import { PinModal } from './components/PinModal/PinModal';
 import { NotificationsModal } from './components/NotificationsModal';
@@ -120,6 +121,8 @@ export const App: React.FC = () => {
   const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [isBrowserLiveOpen, setIsBrowserLiveOpen] = useState(false);
+  const [browserLiveCount, setBrowserLiveCount] = useState(0);
   const [versionInfo, setVersionInfo] = useState<{ currentVersion: string; latestVersion: string; hasUpdate: boolean } | null>(null);
   const [mcpCount, setMcpCount] = useState(0);
 
@@ -424,6 +427,32 @@ export const App: React.FC = () => {
       clearInterval(interval);
     };
   }, [evolutionStatus?.isDraining, evolutionStatus?.status]);
+
+  // Monitoramento leve de abas ativas no Browserless para acender o badge no Header
+  useEffect(() => {
+    if (isBrowserLiveOpen || !isOnline || isPinModalOpen) return;
+    let isMounted = true;
+
+    const pollBrowserLive = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const snapshot = await api.getBrowserLiveSessions();
+        if (isMounted) {
+          setBrowserLiveCount(snapshot.available ? snapshot.tabs.length : 0);
+        }
+      } catch {
+        // Ignora falhas transitórias quando Browserless ou rede estiverem indisponíveis
+      }
+    };
+
+    void pollBrowserLive();
+    const interval = setInterval(pollBrowserLive, 6000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [isBrowserLiveOpen, isOnline, isPinModalOpen]);
 
   // Tentativa de reconexão / re-acoplamento resiliente
   const attemptReconnect = useCallback(async (convId: string, targetMsgId?: string) => {
@@ -1260,6 +1289,9 @@ export const App: React.FC = () => {
           onOpenUpdate={() => setIsUpdateModalOpen(true)}
           hasUpdate={versionInfo?.hasUpdate}
           systemVersion={versionInfo ? `v${versionInfo.currentVersion}` : undefined}
+          isBrowserLiveOpen={isBrowserLiveOpen}
+          browserLiveCount={browserLiveCount}
+          onToggleBrowserLive={() => setIsBrowserLiveOpen(prev => !prev)}
         />
 
         {/* Barra de Opções do Antigravity CLI */}
@@ -1386,6 +1418,13 @@ export const App: React.FC = () => {
         }}
         lastTurnTokens={sessionUsage.lastTurnTokens}
         onStatsChange={setQuotaStats}
+      />
+
+      {/* Pop-up Flutuante de Visualização ao Vivo do Navegador (Browserless CDP) */}
+      <BrowserLivePopup
+        isOpen={isBrowserLiveOpen}
+        onClose={() => setIsBrowserLiveOpen(false)}
+        onTabCountChange={setBrowserLiveCount}
       />
 
       {/* Modal de Gerenciamento de MCPs */}
