@@ -512,7 +512,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
     setActioningPrKey(prKey);
     setActionFeedback(null);
     try {
-      const res = await api.actionGithubPr(repo, pr.number, action, 'squash');
+      const res = await api.actionGithubPr(repo, pr.number, action, 'merge');
       if (res.success) {
         setActionFeedback({
           type: 'success',
@@ -1769,13 +1769,14 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
                               </div>
                             ) : (
                               <button
+                                data-testid="pr-merge-button"
                                 onClick={() => setConfirmMergePrKey(prKey)}
                                 disabled={isActioning}
                                 className="btn btn-xs sm:btn-sm btn-outline gap-1 text-xs"
-                                title="Fazer Merge (Squash) da PR"
+                                title="Fazer Merge Commit da PR"
                               >
                                 <GitMerge className="w-3.5 h-3.5" />
-                                <span>Mesclar (Squash)</span>
+                                <span>Mesclar</span>
                               </button>
                             )}
 

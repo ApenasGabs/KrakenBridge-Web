@@ -222,7 +222,7 @@ export class PrReviewSlaService {
         `2. **Leitura e Resolução Obrigatória de Comentários do PR**: Executar \`gh pr view ${tracked.number} -R ${tracked.repo} --json comments,reviews\` e \`gh api repos/${tracked.repo}/pulls/${tracked.number}/comments\`. NUNCA confiar apenas no status \`SUCCESS\` de checks advisory/non-blocking (ex.: \`surmado-code-review\`, CodeRabbit, Copilot) que podem conter apontamentos 🔴/🟡 no corpo do comentário. Todo apontamento procedente deve ser corrigido (via Mender ou commit na branch) antes do merge; falsos-positivos devem ser justificados tecnicamente no parecer.`,
         `3. **CI & UI**: Validar se o CI do GitHub Actions está 100% verde e auditar responsividade/UX caso haja interface.`,
         `4. **Decisão Autônoma**:`,
-        `   - **Aprovado** (após todos os apontamentos procedentes resolvidos): Executar \`gh pr review --approve\` e \`gh pr merge --squash\`, vigiando a pipeline da main, migrations no Supabase e deploy real no \`dell-cd\`.`,
+        `   - **Aprovado** (após todos os apontamentos procedentes resolvidos): Executar \`gh pr review --approve\` e \`gh pr merge --merge --delete-branch\` (SEMPRE merge commit; NUNCA \`--squash\`), vigiando a pipeline da main, migrations no Supabase e deploy real no \`dell-cd\`.`,
         `   - **Ajustes Pequenos / Cirúrgicos** (typos, lint, tipos simples, apontamentos de review): Acionar o **Kraken Mender** (ou comitar a correção direta na branch), revalidar e só então concluir o merge.`,
         `   - **Reprovação / Ajuste Complexo**: Rejeitar o PR com parecer técnico fundamentado e reatribuir esta issue para o **Kraken Forge** (\`${DEFAULT_FORGE_AGENT_ID}\`).`
       ].filter(Boolean).join('\n'),

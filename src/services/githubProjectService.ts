@@ -808,7 +808,7 @@ class GithubProjectService {
     repo: string,
     prNumber: number,
     action: 'approve' | 'merge' | 'close',
-    mergeMethod = 'squash'
+    mergeMethod = 'merge'
   ): Promise<{ success: boolean; message: string }> {
     try {
       if (action === 'approve') {
@@ -866,7 +866,7 @@ class GithubProjectService {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              merge_method: mergeMethod === 'merge' ? 'merge' : mergeMethod === 'rebase' ? 'rebase' : 'squash'
+              merge_method: mergeMethod === 'squash' ? 'squash' : mergeMethod === 'rebase' ? 'rebase' : 'merge'
             })
           }
         );
