@@ -1769,6 +1769,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
                               </div>
                             ) : (
                               <button
+                                data-testid="pr-merge-button"
                                 onClick={() => setConfirmMergePrKey(prKey)}
                                 disabled={isActioning}
                                 className="btn btn-xs sm:btn-sm btn-outline gap-1 text-xs"
