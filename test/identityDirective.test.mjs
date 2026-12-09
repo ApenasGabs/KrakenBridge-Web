@@ -20,5 +20,7 @@ describe('IdentityService Pre-Gate Reviewer Directive (#248)', () => {
     assert.match(directive, /proposto.*implementado/i, 'Deve exigir confrontar o proposto com o implementado');
     assert.match(directive, /corrigir tudo autonomamente no código/i, 'Deve exigir correção autônoma dos achados do revisor');
     assert.match(directive, /Somente APÓS o revisor aprovar/i, 'Deve condicionar o pedido de autorização à aprovação prévia do revisor');
+    assert.match(directive, /gh pr merge <PR_NUMBER> --merge --delete-branch/, 'Deve exigir merge commit (--merge --delete-branch)');
+    assert.match(directive, /NUNCA '--squash'/i, 'Deve proibir --squash na diretriz de pós-aprovação');
   });
 });

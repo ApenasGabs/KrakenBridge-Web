@@ -164,6 +164,14 @@ test('PrReviewSlaService: deve detectar timeout de 2h, criar tarefa no Paperclip
     issueBody.description.includes('NUNCA confiar apenas no status `SUCCESS` de checks advisory'),
     'Mandato deve proibir confiar apenas em SUCCESS de checks advisory'
   );
+  assert.ok(
+    issueBody.description.includes('gh pr merge --merge --delete-branch'),
+    'Mandato deve exigir merge commit (--merge --delete-branch)'
+  );
+  assert.ok(
+    issueBody.description.includes('NUNCA `--squash`'),
+    'Mandato deve proibir expressamente --squash'
+  );
 
   // Valida wakeup do Sentinel
   const wakeupCall = paperclipCalls.find(c => c.url.includes('/wakeup'));

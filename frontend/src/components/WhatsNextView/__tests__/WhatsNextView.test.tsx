@@ -182,7 +182,7 @@ describe('WhatsNextView - Fechar Issues e PRs', () => {
         'ApenasGabs/KrakenBridge-Web',
         202,
         'close',
-        'squash'
+        'merge'
       );
     });
   });

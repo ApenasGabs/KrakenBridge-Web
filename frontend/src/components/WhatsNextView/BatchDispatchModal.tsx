@@ -222,7 +222,7 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-info">
                     <GitMerge className="w-4 h-4" />
-                    <span>Mesclar / Squash ({mergeItems.length})</span>
+                    <span>Mesclar ({mergeItems.length})</span>
                   </div>
                   <div className="space-y-1 pl-2 border-l-2 border-info/40">
                     {mergeItems.map((item) => (

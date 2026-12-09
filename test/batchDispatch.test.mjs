@@ -223,3 +223,28 @@ test('paperclipDelegationService: delegateGithubIssue cria issue atribuída ao C
     globalThis.fetch = originalFetch;
   }
 });
+
+test('githubProjectService: approveOrMergePR deve usar merge_method "merge" por padrão e respeitar override explícito', async () => {
+  const originalExecuteRest = githubProjectService.executeRest;
+  const restCalls = [];
+
+  githubProjectService.executeRest = async (endpoint, options) => {
+    restCalls.push({ endpoint, method: options?.method, body: options?.body ? JSON.parse(options.body) : null });
+    return { merged: true, message: 'Pull Request successfully merged' };
+  };
+
+  try {
+    await githubProjectService.approveOrMergePR('ApenasGabs/meuestoque', 101, 'merge');
+    await githubProjectService.approveOrMergePR('ApenasGabs/meuestoque', 102, 'merge', 'rebase');
+    await githubProjectService.approveOrMergePR('ApenasGabs/meuestoque', 103, 'merge', 'squash');
+
+    assert.equal(restCalls.length, 3);
+    assert.equal(restCalls[0].endpoint, 'repos/ApenasGabs/meuestoque/pulls/101/merge');
+    assert.equal(restCalls[0].method, 'PUT');
+    assert.equal(restCalls[0].body.merge_method, 'merge');
+    assert.equal(restCalls[1].body.merge_method, 'rebase');
+    assert.equal(restCalls[2].body.merge_method, 'squash');
+  } finally {
+    githubProjectService.executeRest = originalExecuteRest;
+  }
+});
