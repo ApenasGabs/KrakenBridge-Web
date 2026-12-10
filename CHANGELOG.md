@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.62.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.61.1...v1.62.0) (2026-12-10)
+
+### ✨ Features
+
+* **browser-live:** adicionar modo interativo CDP e posicionamento flexível topo/base/cantos (Refs [#258](https://github.com/ApenasGabs/KrakenBridge-Web/issues/258)) ([96f1565](https://github.com/ApenasGabs/KrakenBridge-Web/commit/96f1565fdc1165fc4f814821a330c45fba9b06f8))
+
 ## [1.61.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.61.0...v1.61.1) (2026-12-10)
 
 ### 🐛 Bug Fixes
