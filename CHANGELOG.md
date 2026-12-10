@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.61.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.61.0...v1.61.1) (2026-12-10)
+
+### 🐛 Bug Fixes
+
+* **browser-live:** adicionar data-testid e remover slop visual no BrowserLivePopup (Refs [#256](https://github.com/ApenasGabs/KrakenBridge-Web/issues/256)) ([4fccbe7](https://github.com/ApenasGabs/KrakenBridge-Web/commit/4fccbe76c741f59e464a5baa0bcaab89d3cd24a2))
+
 ## [1.61.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.60.4...v1.61.0) (2026-12-09)
 
 ### ✨ Features
