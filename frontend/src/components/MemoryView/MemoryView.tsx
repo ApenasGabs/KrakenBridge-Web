@@ -171,17 +171,17 @@ export const MemoryView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-base-300">
         <div className="space-y-1">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <Database className="w-7 h-7 text-primary" />
               Memória de Longo Prazo
             </h1>
             {status?.online ? (
-              <span className="badge badge-success gap-1 text-xs font-semibold">
+              <span className="badge badge-success gap-1 text-xs font-semibold whitespace-nowrap shrink-0">
                 <CheckCircle2 className="w-3.5 h-3.5" /> Online (v{status.version || '3.0.1'})
               </span>
             ) : (
-              <span className="badge badge-error gap-1 text-xs font-semibold">
+              <span className="badge badge-error gap-1 text-xs font-semibold whitespace-nowrap shrink-0">
                 <AlertCircle className="w-3.5 h-3.5" /> Offline
               </span>
             )}
@@ -215,40 +215,40 @@ export const MemoryView: React.FC = () => {
 
       {/* Metrics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="stat bg-base-200/60 rounded-box p-4 border border-base-300">
-          <div className="stat-figure text-primary">
+        <div className="stat min-w-0 bg-base-200/60 rounded-box p-3 sm:p-4 border border-base-300">
+          <div className="stat-figure text-primary hidden md:block" aria-hidden="true">
             <FileText className="w-6 h-6 opacity-80" />
           </div>
-          <div className="stat-title text-xs font-semibold">Páginas na Wiki</div>
+          <div className="stat-title text-xs font-semibold whitespace-normal">Páginas na Wiki</div>
           <div className="stat-value text-2xl text-primary">{status?.stats?.pagesLatest ?? 0}</div>
-          <div className="stat-desc text-xs mt-1">Versões históricas: {status?.stats?.pagesAllVersions ?? 0}</div>
+          <div className="stat-desc text-xs mt-1 whitespace-normal">Versões históricas: {status?.stats?.pagesAllVersions ?? 0}</div>
         </div>
 
-        <div className="stat bg-base-200/60 rounded-box p-4 border border-base-300">
-          <div className="stat-figure text-secondary">
+        <div className="stat min-w-0 bg-base-200/60 rounded-box p-3 sm:p-4 border border-base-300">
+          <div className="stat-figure text-secondary hidden md:block" aria-hidden="true">
             <Layers className="w-6 h-6 opacity-80" />
           </div>
-          <div className="stat-title text-xs font-semibold">Sessões Gravadas</div>
+          <div className="stat-title text-xs font-semibold whitespace-normal">Sessões Gravadas</div>
           <div className="stat-value text-2xl text-secondary">{status?.stats?.sessions ?? 0}</div>
-          <div className="stat-desc text-xs mt-1">Cross-session tracking</div>
+          <div className="stat-desc text-xs mt-1 whitespace-normal">Cross-session tracking</div>
         </div>
 
-        <div className="stat bg-base-200/60 rounded-box p-4 border border-base-300">
-          <div className="stat-figure text-accent">
+        <div className="stat min-w-0 bg-base-200/60 rounded-box p-3 sm:p-4 border border-base-300">
+          <div className="stat-figure text-accent hidden md:block" aria-hidden="true">
             <Sparkles className="w-6 h-6 opacity-80" />
           </div>
-          <div className="stat-title text-xs font-semibold">Observações</div>
+          <div className="stat-title text-xs font-semibold whitespace-normal">Observações</div>
           <div className="stat-value text-2xl text-accent">{status?.stats?.observations ?? 0}</div>
-          <div className="stat-desc text-xs mt-1">Sanitizadas e indexadas</div>
+          <div className="stat-desc text-xs mt-1 whitespace-normal">Sanitizadas e indexadas</div>
         </div>
 
-        <div className="stat bg-base-200/60 rounded-box p-4 border border-base-300">
-          <div className="stat-figure text-info">
+        <div className="stat min-w-0 bg-base-200/60 rounded-box p-3 sm:p-4 border border-base-300">
+          <div className="stat-figure text-info hidden md:block" aria-hidden="true">
             <ArrowRightLeft className="w-6 h-6 opacity-80" />
           </div>
-          <div className="stat-title text-xs font-semibold">Handoffs Abertos</div>
+          <div className="stat-title text-xs font-semibold whitespace-normal">Handoffs Abertos</div>
           <div className="stat-value text-2xl text-info">{handoffs.length}</div>
-          <div className="stat-desc text-xs mt-1">Para as próximas sessões</div>
+          <div className="stat-desc text-xs mt-1 whitespace-normal">Para as próximas sessões</div>
         </div>
       </div>
 
@@ -288,11 +288,13 @@ export const MemoryView: React.FC = () => {
                 placeholder="Pesquisar memórias (FTS5 + semântico)..." 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="input input-bordered w-full pr-10 text-sm"
+                aria-label="Pesquisar memórias"
+                className="input input-bordered w-full pr-12 text-sm max-lg:min-h-11"
               />
               <button 
                 type="submit" 
-                className="btn btn-ghost btn-sm btn-circle absolute right-1 top-1"
+                className="btn btn-ghost btn-sm btn-circle absolute right-1 top-1/2 -translate-y-1/2"
+                aria-label="Pesquisar"
                 disabled={searching}
               >
                 <Search className={`w-4 h-4 ${searching ? 'animate-spin' : ''}`} />
@@ -520,8 +522,9 @@ export const MemoryView: React.FC = () => {
               )}
 
               <div>
-                <label className="label text-xs font-semibold">Caminho da Página (Path relativo):</label>
+                <label htmlFor="memory-new-path" className="label text-xs font-semibold">Caminho da Página (Path relativo):</label>
                 <input 
+                  id="memory-new-path"
                   type="text" 
                   placeholder="ex: notes/regras-docker.md ou architecture/visao-geral.md" 
                   value={newPath}
@@ -532,8 +535,9 @@ export const MemoryView: React.FC = () => {
               </div>
 
               <div>
-                <label className="label text-xs font-semibold">Conteúdo Markdown (Inicie com # Título):</label>
+                <label htmlFor="memory-new-body" className="label text-xs font-semibold">Conteúdo Markdown (Inicie com # Título):</label>
                 <textarea 
+                  id="memory-new-body"
                   rows={8}
                   placeholder="# Título da Nota&#10;&#10;Descreva as regras, decisões ou detalhes que devem ser lembrados..." 
                   value={newBody}
@@ -545,8 +549,9 @@ export const MemoryView: React.FC = () => {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="label text-xs font-semibold">Tags (separadas por vírgula):</label>
+                  <label htmlFor="memory-new-tags" className="label text-xs font-semibold">Tags (separadas por vírgula):</label>
                   <input 
+                    id="memory-new-tags"
                     type="text" 
                     placeholder="ex: homelab, docker, regras, auth" 
                     value={newTags}

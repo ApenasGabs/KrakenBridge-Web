@@ -256,16 +256,19 @@ const HubFlowContent: React.FC<HubViewProps> = ({
             <input
               type="text"
               placeholder="Filtrar malha..."
+              aria-label="Filtrar malha de agentes"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="input input-xs input-bordered w-full pl-8 bg-base-200/50 rounded-lg text-xs"
+              className="input input-xs input-bordered max-lg:min-h-11 w-full pl-8 bg-base-200/50 rounded-lg text-xs"
             />
           </div>
 
           {/* Toggle Apenas Ativos */}
           <button
             onClick={() => setOnlyRunning(!onlyRunning)}
-            className={`btn btn-xs rounded-lg gap-1.5 transition-all ${
+            aria-label="Mostrar apenas agentes ativos"
+            aria-pressed={onlyRunning}
+            className={`btn btn-xs max-lg:min-h-11 rounded-lg gap-1.5 transition-all ${
               onlyRunning 
                 ? 'btn-primary shadow-sm' 
                 : 'btn-ghost border border-base-300 text-base-content/70 hover:bg-base-200'
@@ -279,7 +282,8 @@ const HubFlowContent: React.FC<HubViewProps> = ({
           {/* Botão Novo Chat Geral */}
           <button
             onClick={onNewChat}
-            className="btn btn-xs btn-primary gap-1 rounded-lg shadow-sm shrink-0"
+            aria-label="Nova conversa"
+            className="btn btn-xs btn-primary max-lg:min-h-11 max-lg:min-w-11 gap-1 rounded-lg shadow-sm shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span className="text-[11px] hidden xs:inline">Novo</span>

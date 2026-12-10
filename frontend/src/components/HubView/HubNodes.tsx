@@ -47,7 +47,7 @@ export const RootNode = memo(({ data }: { data: RootNodeData }) => {
         </span>
         <span className="flex items-center gap-1 font-mono font-medium">
           {data.runningAgents > 0 ? (
-            <span className="text-primary font-bold flex items-center gap-1">
+            <span className="text-primary font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
               <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
               {data.runningAgents} ativos
             </span>
@@ -97,8 +97,8 @@ export const ProjectNode = memo(({ data }: { data: ProjectNodeData }) => {
         </div>
 
         {isRunning && (
-          <span className="badge badge-xs badge-primary animate-pulse font-mono">
-            {data.runningCount} ativo
+          <span className="badge badge-xs badge-primary animate-pulse font-mono whitespace-nowrap shrink-0">
+            {data.runningCount} {data.runningCount === 1 ? 'ativo' : 'ativos'}
           </span>
         )}
       </div>

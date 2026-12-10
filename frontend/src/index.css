@@ -217,3 +217,22 @@ code, kbd, samp, pre {
   color: var(--color-primary);
   font-weight: 700;
 }
+
+/* ReactFlow: controles de zoom legíveis em todos os temas (auditoria UX #260) */
+.react-flow__controls-button {
+  background-color: var(--color-base-100);
+  border-bottom-color: var(--color-base-300);
+  color: var(--color-base-content);
+  fill: var(--color-base-content);
+}
+.react-flow__controls-button:hover {
+  background-color: var(--color-base-200);
+}
+.react-flow__controls-button svg {
+  fill: currentColor;
+  max-width: 14px;
+  max-height: 14px;
+}
+.react-flow__controls-button:disabled {
+  color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+}

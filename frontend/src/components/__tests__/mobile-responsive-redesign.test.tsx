@@ -163,6 +163,17 @@ describe('Mobile & Tablet Layout Redesign (Issue #180 / APE-123)', () => {
       expect(screen.getByTestId('header-auth-btn-mobile')).toBeInTheDocument();
     });
 
+    it('Header mobile expõe nomes acessíveis e alvos de toque >= 44px', () => {
+      setViewportWidth(375);
+      renderHeader();
+
+      const authBtn = screen.getByTestId('header-auth-btn-mobile');
+      expect(authBtn).toHaveAttribute('aria-label', 'Gerenciar contas e autenticação');
+      expect(authBtn.className).toContain('h-11');
+      expect(screen.getByTestId('header-quota-chip-mobile').className).toContain('min-h-11');
+      expect(screen.getByTestId('theme-button').className).toContain('h-11');
+    });
+
     it('em 768px (Tablet) usa bloco compacto lg:hidden com header-auth-btn único sem duplicatas', () => {
       setViewportWidth(768);
       renderHeader();
@@ -298,6 +309,41 @@ describe('Mobile & Tablet Layout Redesign (Issue #180 / APE-123)', () => {
 
       expect(screen.queryByTestId('office-floor-canvas-mock')).not.toBeInTheDocument();
       expect(screen.getByTestId('office-mobile-fallback')).toBeInTheDocument();
+    });
+  });
+
+  describe('6. Bloqueios da auditoria UX/UI (#260)', () => {
+    it('QuotaBubble inicia recolhido no desktop (1440px) como pílula acessível', async () => {
+      setViewportWidth(1440);
+      render(<QuotaBubble isVisible={true} onClose={vi.fn()} lastTurnTokens={250} />);
+
+      const pill = await screen.findByTestId('quota-bubble-minimized');
+      expect(screen.queryByTestId('quota-bubble')).not.toBeInTheDocument();
+      expect(pill).toHaveAttribute('role', 'button');
+      expect(pill).toHaveAttribute('aria-label', 'Expandir cotas Antigravity');
+      expect(pill.className).toContain('bg-base-100');
+
+      fireEvent.keyDown(pill, { key: 'Enter' });
+      expect(await screen.findByTestId('quota-bubble')).toBeInTheDocument();
+    });
+
+    it('IdeView exibe fallback amigável quando o code-server não responde', () => {
+      vi.useFakeTimers();
+      try {
+        setViewportWidth(1440);
+        render(<IdeView codeServerPort={8443} workspaceDir="/workspace/KrakenBridge-Web" />);
+        expect(screen.queryByTestId('ide-load-fallback')).not.toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(15000);
+        });
+        expect(screen.getByTestId('ide-load-fallback')).toHaveTextContent('O code-server não respondeu');
+
+        fireEvent.click(screen.getByTestId('ide-retry-btn'));
+        expect(screen.queryByTestId('ide-load-fallback')).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });
