@@ -5,6 +5,18 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.62.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.62.0...v1.62.1) (2026-12-10)
+
+### 🐛 Bug Fixes
+
+* **ux:** adicionar data-testid e remover glassmorphism do QuotaBubble (Refs [#260](https://github.com/ApenasGabs/KrakenBridge-Web/issues/260)) ([d1ffbfa](https://github.com/ApenasGabs/KrakenBridge-Web/commit/d1ffbfae2e3b1d5d89f443f57b282a067ad03e33))
+* **ux:** corrigir bloqueios da auditoria UX/UI (Refs [#260](https://github.com/ApenasGabs/KrakenBridge-Web/issues/260)) ([cf45294](https://github.com/ApenasGabs/KrakenBridge-Web/commit/cf452942651807beb2c84d2c2d059927ab9bd0a2))
+* **ux:** recolher balão de cotas no header por padrão sem sobrepor o composer (Refs [#260](https://github.com/ApenasGabs/KrakenBridge-Web/issues/260)) ([63c0e82](https://github.com/ApenasGabs/KrakenBridge-Web/commit/63c0e8252fe144fa0bbdb96d024ad6e5570f0aa7))
+
+### 🧪 Tests
+
+* **visual:** atualizar snapshots dos modais sem o balão de cotas expandido ao fundo (Refs [#260](https://github.com/ApenasGabs/KrakenBridge-Web/issues/260)) ([2914c96](https://github.com/ApenasGabs/KrakenBridge-Web/commit/2914c96e0b2939667a85aec4fd3efd7da3d92147))
+
 ## [1.62.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.61.1...v1.62.0) (2026-12-10)
 
 ### ✨ Features
