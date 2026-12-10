@@ -313,15 +313,17 @@ describe('Mobile & Tablet Layout Redesign (Issue #180 / APE-123)', () => {
   });
 
   describe('6. Bloqueios da auditoria UX/UI (#260)', () => {
-    it('QuotaBubble inicia recolhido no desktop (1440px) como pílula acessível', async () => {
+    it('QuotaBubble minimizado no desktop vira pílula acessível por teclado', async () => {
       setViewportWidth(1440);
       render(<QuotaBubble isVisible={true} onClose={vi.fn()} lastTurnTokens={250} />);
 
+      const card = await screen.findByTestId('quota-bubble');
+      expect(card.className).toContain('bg-base-100');
+      fireEvent.click(screen.getByRole('button', { name: 'Minimizar balão' }));
+
       const pill = await screen.findByTestId('quota-bubble-minimized');
-      expect(screen.queryByTestId('quota-bubble')).not.toBeInTheDocument();
       expect(pill).toHaveAttribute('role', 'button');
       expect(pill).toHaveAttribute('aria-label', 'Expandir cotas Antigravity');
-      expect(pill.className).toContain('bg-base-100');
 
       fireEvent.keyDown(pill, { key: 'Enter' });
       expect(await screen.findByTestId('quota-bubble')).toBeInTheDocument();

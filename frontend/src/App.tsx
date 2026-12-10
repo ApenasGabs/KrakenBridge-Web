@@ -147,7 +147,8 @@ export const App: React.FC = () => {
       skipPermissions: true,
       disableSlashCommands: false,
       subproject: '',
-      showQuotaBubble: saved !== null ? saved === 'true' : true,
+      // Balão de cotas inicia recolhido no header (auditoria UX #260); preferência salva prevalece
+      showQuotaBubble: saved !== null ? saved === 'true' : false,
       autoRouteByModelQuota: localStorage.getItem('kraken_auto_route_model') !== 'false'
     };
   });

@@ -72,8 +72,11 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
   const { isDesktop } = useViewport();
   const [stats, setStats] = useState<QuotaStats | null>(null);
   const [showWaterMetrics] = useWaterMetrics();
-  // Inicia recolhido em todos os viewports para não obstruir a área principal (auditoria UX #260)
-  const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  // Em viewports < 1024px (mobile/tablet) inicia recolhido para não obstruir a área principal.
+  // No desktop o estado recolhido padrão fica no header (showQuotaBubble=false); ao abrir, exibe expandido.
+  const [isExpanded, setIsExpanded] = useState<boolean>(
+    () => typeof window === 'undefined' || window.innerWidth >= 1024
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [showConfig, setShowConfig] = useState<boolean>(false);
   const [showTokensDetail, setShowTokensDetail] = useState<boolean>(false);

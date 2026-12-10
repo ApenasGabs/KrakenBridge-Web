@@ -217,9 +217,11 @@ export const Header: React.FC<HeaderProps> = ({
       {isDesktop ? (
       <div className="hidden lg:flex items-center gap-1 lg:gap-1.5 shrink-0">
         {/* Painel de Tokens / Água Desktop */}
-        <div 
+        <button
+          type="button"
           data-testid="header-quota-btn"
           onClick={onToggleQuota}
+          aria-label="Abrir painel de cotas e consumo"
           className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-md bg-base-200 hover:bg-base-300 border border-base-300 text-xs shrink-0 cursor-pointer transition-colors"
           title={showWaterMetrics ? "Consumo de água estimado na sessão ativa (Clique para abrir balão de cotas)" : "Consumo de tokens na sessão ativa (Clique para abrir balão de cotas)"}
         >
@@ -237,11 +239,14 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="hidden 2xl:inline text-[11px] text-base-content/60 truncate max-w-[80px] font-mono">
             {currentModel}
           </span>
-        </div>
+        </button>
 
         {/* Painel de Tokens / Água Compacto */}
-        <div 
+        <button
+          type="button"
+          data-testid="header-quota-btn-compact"
           onClick={onToggleQuota}
+          aria-label="Abrir painel de cotas e consumo"
           className="flex xl:hidden items-center gap-1 px-2 py-1 rounded-md bg-base-200 hover:bg-base-300 border border-base-300 text-xs shrink-0 cursor-pointer transition-colors"
           title={showWaterMetrics ? "Consumo de água estimado na sessão ativa (Clique para abrir balão de cotas)" : "Consumo de tokens na sessão ativa (Clique para abrir balão de cotas)"}
         >
@@ -255,7 +260,7 @@ export const Header: React.FC<HeaderProps> = ({
               ? formatWaterLiters(sessionUsage.sessionTotalTokens, true)
               : sessionUsage.sessionTotalTokens.toLocaleString()}
           </span>
-        </div>
+        </button>
 
         {/* Botão de Notificações / PWA */}
         <button
