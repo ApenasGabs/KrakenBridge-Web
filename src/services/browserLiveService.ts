@@ -2,7 +2,11 @@ import type {
   BrowserLiveFrame,
   BrowserLiveFrameMetadata,
   BrowserLiveHistoryEntry,
+  BrowserLiveInputAction,
+  BrowserLiveInputResult,
+  BrowserLiveMouseButton,
   BrowserLiveSessionsResponse,
+  BrowserLiveSpecialKey,
   BrowserLiveStatusPayload,
   BrowserLiveStreamEvent,
   BrowserLiveStreamOptions,
@@ -62,6 +66,105 @@ const DEFAULT_POLL_INTERVAL_MS = 1500;
 const DEFAULT_REQUEST_TIMEOUT_MS = 3000;
 const MAX_HISTORY_ITEMS = 12;
 const TARGET_ID_PATTERN = /^[A-Za-z0-9_-]{4,128}$/;
+const MAX_COORD = 10000;
+const MAX_WHEEL_DELTA = 4000;
+const MAX_INPUT_TEXT_LENGTH = 2000;
+const MAX_NAVIGATE_URL_LENGTH = 2048;
+
+interface SpecialKeyDefinition {
+  key: string;
+  code: string;
+  keyCode: number;
+  text?: string;
+}
+
+const SPECIAL_KEY_DEFS: Record<BrowserLiveSpecialKey, SpecialKeyDefinition> = {
+  Enter: { key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' },
+  Backspace: { key: 'Backspace', code: 'Backspace', keyCode: 8 },
+  Tab: { key: 'Tab', code: 'Tab', keyCode: 9 },
+  Escape: { key: 'Escape', code: 'Escape', keyCode: 27 },
+  ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+  ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+  ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
+  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+  Delete: { key: 'Delete', code: 'Delete', keyCode: 46 },
+  Home: { key: 'Home', code: 'Home', keyCode: 36 },
+  End: { key: 'End', code: 'End', keyCode: 35 },
+  PageUp: { key: 'PageUp', code: 'PageUp', keyCode: 33 },
+  PageDown: { key: 'PageDown', code: 'PageDown', keyCode: 34 },
+  Space: { key: ' ', code: 'Space', keyCode: 32, text: ' ' }
+};
+
+const isValidCoordinate = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_COORD;
+
+const parseMouseButton = (value: unknown): BrowserLiveMouseButton =>
+  value === 'right' || value === 'middle' ? value : 'left';
+
+const isSafeHttpNavigateUrl = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_NAVIGATE_URL_LENGTH) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+export const validateBrowserLiveInputAction = (raw: unknown): BrowserLiveInputAction | null => {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as Record<string, unknown>;
+  const type = candidate.type;
+
+  if (type === 'click' || type === 'dblclick') {
+    if (!isValidCoordinate(candidate.x) || !isValidCoordinate(candidate.y)) return null;
+    return {
+      type,
+      x: Math.round(candidate.x),
+      y: Math.round(candidate.y),
+      button: parseMouseButton(candidate.button)
+    };
+  }
+
+  if (type === 'wheel') {
+    if (!isValidCoordinate(candidate.x) || !isValidCoordinate(candidate.y)) return null;
+    const rawDeltaX = typeof candidate.deltaX === 'number' ? candidate.deltaX : 0;
+    const rawDeltaY = typeof candidate.deltaY === 'number' ? candidate.deltaY : 0;
+    if (!Number.isFinite(rawDeltaX) || !Number.isFinite(rawDeltaY)) return null;
+    return {
+      type: 'wheel',
+      x: Math.round(candidate.x),
+      y: Math.round(candidate.y),
+      deltaX: Math.max(-MAX_WHEEL_DELTA, Math.min(MAX_WHEEL_DELTA, Math.round(rawDeltaX))),
+      deltaY: Math.max(-MAX_WHEEL_DELTA, Math.min(MAX_WHEEL_DELTA, Math.round(rawDeltaY)))
+    };
+  }
+
+  if (type === 'text') {
+    if (typeof candidate.text !== 'string') return null;
+    if (candidate.text.length === 0 || candidate.text.length > MAX_INPUT_TEXT_LENGTH) return null;
+    return { type: 'text', text: candidate.text };
+  }
+
+  if (type === 'key') {
+    if (typeof candidate.key !== 'string') return null;
+    if (!Object.prototype.hasOwnProperty.call(SPECIAL_KEY_DEFS, candidate.key)) return null;
+    return { type: 'key', key: candidate.key as BrowserLiveSpecialKey };
+  }
+
+  if (type === 'navigate') {
+    if (!isSafeHttpNavigateUrl(candidate.url)) return null;
+    return { type: 'navigate', url: candidate.url.trim() };
+  }
+
+  if (type === 'back' || type === 'reload') {
+    return { type };
+  }
+
+  return null;
+};
 
 const clamp = (value: number, min: number, max: number, fallback: number): number => {
   if (!Number.isFinite(value)) return fallback;
@@ -325,6 +428,134 @@ export class BrowserLiveService {
 
   public getActiveCdpConnectionCount(): number {
     return this.cdpConnections.size;
+  }
+
+  public async dispatchInput(
+    targetId: string,
+    action: BrowserLiveInputAction
+  ): Promise<BrowserLiveInputResult> {
+    if (!isValidTargetId(targetId)) {
+      return {
+        ok: false,
+        targetId: String(targetId ?? ''),
+        actionType: action.type,
+        error: 'targetId inválido.'
+      };
+    }
+
+    const conn = this.cdpConnections.get(targetId);
+    if (!conn || conn.closed || conn.ws.readyState !== 1) {
+      return {
+        ok: false,
+        targetId,
+        actionType: action.type,
+        error: 'Aba não está conectada ao stream ativo no momento.'
+      };
+    }
+
+    switch (action.type) {
+      case 'click': {
+        const button = action.button ?? 'left';
+        this.sendCdp(conn, 'Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: action.x,
+          y: action.y
+        });
+        this.sendCdp(conn, 'Input.dispatchMouseEvent', {
+          type: 'mousePressed',
+          x: action.x,
+          y: action.y,
+          button,
+          clickCount: 1
+        });
+        this.sendCdp(conn, 'Input.dispatchMouseEvent', {
+          type: 'mouseReleased',
+          x: action.x,
+          y: action.y,
+          button,
+          clickCount: 1
+        });
+        break;
+      }
+      case 'dblclick': {
+        const button = action.button ?? 'left';
+        this.sendCdp(conn, 'Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: action.x,
+          y: action.y
+        });
+        for (const clickCount of [1, 2]) {
+          this.sendCdp(conn, 'Input.dispatchMouseEvent', {
+            type: 'mousePressed',
+            x: action.x,
+            y: action.y,
+            button,
+            clickCount
+          });
+          this.sendCdp(conn, 'Input.dispatchMouseEvent', {
+            type: 'mouseReleased',
+            x: action.x,
+            y: action.y,
+            button,
+            clickCount
+          });
+        }
+        break;
+      }
+      case 'wheel': {
+        this.sendCdp(conn, 'Input.dispatchMouseEvent', {
+          type: 'mouseWheel',
+          x: action.x,
+          y: action.y,
+          deltaX: action.deltaX,
+          deltaY: action.deltaY
+        });
+        break;
+      }
+      case 'text': {
+        this.sendCdp(conn, 'Input.insertText', { text: action.text });
+        break;
+      }
+      case 'key': {
+        const def = SPECIAL_KEY_DEFS[action.key];
+        this.sendCdp(conn, 'Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: def.key,
+          code: def.code,
+          windowsVirtualKeyCode: def.keyCode,
+          nativeVirtualKeyCode: def.keyCode,
+          ...(def.text ? { text: def.text, unmodifiedText: def.text } : {})
+        });
+        this.sendCdp(conn, 'Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: def.key,
+          code: def.code,
+          windowsVirtualKeyCode: def.keyCode,
+          nativeVirtualKeyCode: def.keyCode
+        });
+        break;
+      }
+      case 'navigate': {
+        this.sendCdp(conn, 'Page.navigate', { url: action.url });
+        break;
+      }
+      case 'back': {
+        this.sendCdp(conn, 'Runtime.evaluate', {
+          expression: 'window.history.back()'
+        });
+        break;
+      }
+      case 'reload': {
+        this.sendCdp(conn, 'Page.reload', {});
+        break;
+      }
+    }
+
+    return {
+      ok: true,
+      targetId,
+      actionType: action.type
+    };
   }
 
   public dispose(): void {

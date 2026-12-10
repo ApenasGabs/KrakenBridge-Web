@@ -70,3 +70,39 @@ export interface BrowserLiveStreamOptions {
   maxWidth?: number;
   maxHeight?: number;
 }
+
+export type BrowserLiveMouseButton = 'left' | 'right' | 'middle';
+
+export type BrowserLiveSpecialKey =
+  | 'Enter'
+  | 'Backspace'
+  | 'Tab'
+  | 'Escape'
+  | 'ArrowUp'
+  | 'ArrowDown'
+  | 'ArrowLeft'
+  | 'ArrowRight'
+  | 'Delete'
+  | 'Home'
+  | 'End'
+  | 'PageUp'
+  | 'PageDown'
+  | 'Space';
+
+export type BrowserLiveInputAction =
+  | { type: 'click'; x: number; y: number; button?: BrowserLiveMouseButton }
+  | { type: 'dblclick'; x: number; y: number; button?: BrowserLiveMouseButton }
+  | { type: 'wheel'; x: number; y: number; deltaX: number; deltaY: number }
+  | { type: 'text'; text: string }
+  | { type: 'key'; key: BrowserLiveSpecialKey }
+  | { type: 'navigate'; url: string }
+  | { type: 'back' }
+  | { type: 'reload' };
+
+export interface BrowserLiveInputResult {
+  ok: boolean;
+  targetId: string;
+  actionType: BrowserLiveInputAction['type'];
+  error?: string;
+}
+

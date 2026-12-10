@@ -32,6 +32,8 @@ import type {
   BatchItemDecision,
   BatchDispatchResult,
   BrowserLiveFrame,
+  BrowserLiveInputAction,
+  BrowserLiveInputResult,
   BrowserLiveSessionsResponse,
   BrowserLiveStatusPayload
 } from '../types';
@@ -1557,6 +1559,27 @@ export const api = {
     };
 
     return es;
+  },
+
+  async sendBrowserLiveInput(
+    targetId: string,
+    action: BrowserLiveInputAction
+  ): Promise<BrowserLiveInputResult> {
+    const res = await fetchWithAuth(`${getApiBase()}/browser-live/input`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetId, action })
+    });
+    const data = (await res.json().catch(() => null)) as BrowserLiveInputResult | null;
+    if (!res.ok) {
+      return {
+        ok: false,
+        targetId,
+        actionType: action.type,
+        error: data?.error || `Erro HTTP ${res.status} ao enviar interação`
+      };
+    }
+    return data ?? { ok: true, targetId, actionType: action.type };
   }
 };
 

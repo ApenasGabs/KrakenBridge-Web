@@ -1,5 +1,9 @@
 import { Router, type Request, type Response } from 'express';
-import { browserLiveService, isValidTargetId } from '../services/browserLiveService.js';
+import {
+  browserLiveService,
+  isValidTargetId,
+  validateBrowserLiveInputAction
+} from '../services/browserLiveService.js';
 import type { BrowserLiveStreamEvent } from '../types/browserLive.js';
 
 export const browserLiveRouter = Router();
@@ -87,4 +91,35 @@ browserLiveRouter.get('/stream', (req: Request, res: Response) => {
   req.on('close', cleanup);
   req.on('error', cleanup);
   res.on('close', cleanup);
+});
+
+// POST /api/browser-live/input - Despacha eventos de interação (clique, scroll, texto, teclas, navegação) via CDP
+browserLiveRouter.post('/input', async (req: Request, res: Response) => {
+  const body = (req.body ?? {}) as { targetId?: unknown; action?: unknown };
+  if (!isValidTargetId(body.targetId)) {
+    res.status(400).json({ ok: false, error: 'targetId inválido.' });
+    return;
+  }
+
+  const action = validateBrowserLiveInputAction(body.action);
+  if (!action) {
+    res.status(400).json({ ok: false, error: 'Ação de interação inválida ou não permitida.' });
+    return;
+  }
+
+  try {
+    const result = await browserLiveService.dispatchInput(body.targetId, action);
+    if (!result.ok) {
+      res.status(409).json(result);
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      targetId: body.targetId,
+      actionType: action.type,
+      error: (err as Error).message
+    });
+  }
 });
