@@ -130,7 +130,8 @@ describe('BrowserLivePopup (Issue #254)', () => {
 
     // Trocar de aba reconecta o EventSource apontando para TARGET_PAGE_2
     expect(screen.getByTestId('browser-live-tabs')).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/2\. example\.com\/docs/));
+    expect(screen.getByTestId('browser-live-tab-auto')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('browser-live-tab-1'));
     expect(createStreamSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({ targetId: 'TARGET_PAGE_2' }),
       expect.any(Object)
@@ -177,9 +178,11 @@ describe('BrowserLivePopup (Issue #254)', () => {
     // Minimizar
     fireEvent.click(screen.getByTestId('browser-live-minimize-btn'));
     expect(screen.getByTestId('browser-live-minimized')).toBeInTheDocument();
+    expect(screen.getByTestId('browser-live-minimized-label-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('browser-live-minimized-close-btn')).toBeInTheDocument();
 
     // Restaurar
-    fireEvent.click(screen.getByLabelText('Restaurar navegador ao vivo'));
+    fireEvent.click(screen.getByTestId('browser-live-restore-btn'));
     expect(screen.getByTestId('browser-live-popup')).toBeInTheDocument();
 
     // Fechar

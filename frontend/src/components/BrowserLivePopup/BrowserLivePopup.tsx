@@ -209,7 +209,7 @@ export const BrowserLivePopup: React.FC<BrowserLivePopupProps> = ({
         role="dialog"
         aria-label="Navegador ao vivo minimizado"
         style={positionStyle}
-        className={`fixed z-40 shadow-2xl border border-base-300 bg-base-100/95 backdrop-blur-md rounded-full px-3 py-1.5 flex items-center gap-2 max-w-[calc(100vw-1.5rem)] ${
+        className={`fixed z-40 shadow-lg border border-base-300 bg-base-100 rounded-full px-3 py-1.5 flex items-center gap-2 max-w-[calc(100vw-1.5rem)] ${
           isMobile ? 'bottom-16 left-3' : 'bottom-4 left-4'
         }`}
       >
@@ -225,6 +225,7 @@ export const BrowserLivePopup: React.FC<BrowserLivePopupProps> = ({
         <Monitor className="w-3.5 h-3.5 text-primary shrink-0" />
         <button
           type="button"
+          data-testid="browser-live-minimized-label-btn"
           onClick={() => setIsMinimized(false)}
           className="text-xs font-medium truncate max-w-[200px] text-left hover:text-primary transition-colors cursor-pointer"
           title="Restaurar janela do navegador ao vivo"
@@ -236,6 +237,7 @@ export const BrowserLivePopup: React.FC<BrowserLivePopupProps> = ({
         )}
         <button
           type="button"
+          data-testid="browser-live-restore-btn"
           onClick={() => setIsMinimized(false)}
           className="btn btn-ghost btn-xs btn-circle"
           aria-label="Restaurar navegador ao vivo"
@@ -245,6 +247,7 @@ export const BrowserLivePopup: React.FC<BrowserLivePopupProps> = ({
         </button>
         <button
           type="button"
+          data-testid="browser-live-minimized-close-btn"
           onClick={onClose}
           className="btn btn-ghost btn-xs btn-circle"
           aria-label="Fechar navegador ao vivo"
@@ -270,7 +273,7 @@ export const BrowserLivePopup: React.FC<BrowserLivePopupProps> = ({
       role="dialog"
       aria-label="Visualização ao vivo do navegador"
       style={positionStyle}
-      className={`fixed z-40 card bg-base-100/98 backdrop-blur-md border border-base-300 shadow-2xl overflow-hidden flex flex-col ${containerSizeClass}`}
+      className={`fixed z-40 card bg-base-100 border border-base-300 shadow-lg overflow-hidden flex flex-col ${containerSizeClass}`}
     >
       {/* Barra de título (arrastável no desktop) */}
       <div
@@ -351,6 +354,7 @@ export const BrowserLivePopup: React.FC<BrowserLivePopupProps> = ({
         >
           <button
             type="button"
+            data-testid="browser-live-tab-auto"
             onClick={() => setSelectedTargetId(null)}
             className={`btn btn-xs shrink-0 ${
               selectedTargetId === null ? 'btn-primary' : 'btn-ghost'
@@ -364,6 +368,7 @@ export const BrowserLivePopup: React.FC<BrowserLivePopupProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                data-testid={`browser-live-tab-${idx}`}
                 onClick={() => setSelectedTargetId(tab.id)}
                 className={`btn btn-xs shrink-0 max-w-[160px] ${
                   isSelected ? 'btn-secondary' : 'btn-ghost'
