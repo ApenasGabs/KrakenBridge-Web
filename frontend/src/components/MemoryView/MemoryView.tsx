@@ -284,6 +284,7 @@ export const MemoryView: React.FC = () => {
           <div className="lg:col-span-4 flex flex-col space-y-4">
             <form onSubmit={handleSearch} className="relative">
               <input 
+                data-testid="memory-pesquisar-memorias"
                 type="text" 
                 placeholder="Pesquisar memórias (FTS5 + semântico)..." 
                 value={searchQuery}
@@ -292,6 +293,7 @@ export const MemoryView: React.FC = () => {
                 className="input input-bordered w-full pr-12 text-sm max-lg:min-h-11"
               />
               <button 
+                data-testid="memory-pesquisar"
                 type="submit" 
                 className="btn btn-ghost btn-sm btn-circle absolute right-1 top-1/2 -translate-y-1/2"
                 aria-label="Pesquisar"
@@ -524,6 +526,7 @@ export const MemoryView: React.FC = () => {
               <div>
                 <label htmlFor="memory-new-path" className="label text-xs font-semibold">Caminho da Página (Path relativo):</label>
                 <input 
+                  data-testid="memory-new-path"
                   id="memory-new-path"
                   type="text" 
                   placeholder="ex: notes/regras-docker.md ou architecture/visao-geral.md" 
@@ -537,6 +540,7 @@ export const MemoryView: React.FC = () => {
               <div>
                 <label htmlFor="memory-new-body" className="label text-xs font-semibold">Conteúdo Markdown (Inicie com # Título):</label>
                 <textarea 
+                  data-testid="memory-new-body"
                   id="memory-new-body"
                   rows={8}
                   placeholder="# Título da Nota&#10;&#10;Descreva as regras, decisões ou detalhes que devem ser lembrados..." 
@@ -551,6 +555,7 @@ export const MemoryView: React.FC = () => {
                 <div>
                   <label htmlFor="memory-new-tags" className="label text-xs font-semibold">Tags (separadas por vírgula):</label>
                   <input 
+                    data-testid="memory-new-tags"
                     id="memory-new-tags"
                     type="text" 
                     placeholder="ex: homelab, docker, regras, auth" 

@@ -318,6 +318,7 @@ const StatusContent: React.FC<StatusViewProps> = ({
               <div className="relative w-32 sm:w-44">
                 <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-base-content/40" />
                 <input
+                  data-testid="status-filtrar-malha-de-agentes"
                   type="text"
                   placeholder="Filtrar..."
                   aria-label="Filtrar malha de agentes"
@@ -328,6 +329,7 @@ const StatusContent: React.FC<StatusViewProps> = ({
               </div>
 
               <button
+                data-testid="status-mostrar-apenas-agentes-ativos"
                 onClick={() => setOnlyRunning(!onlyRunning)}
                 aria-label="Mostrar apenas agentes ativos"
                 aria-pressed={onlyRunning}
@@ -345,6 +347,7 @@ const StatusContent: React.FC<StatusViewProps> = ({
           )}
 
           <button
+            data-testid="status-novo-agente"
             onClick={onNewChat}
             className="btn btn-xs btn-primary max-lg:min-h-11 gap-1 rounded-lg shadow-xs shrink-0"
           >

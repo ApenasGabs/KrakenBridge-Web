@@ -109,6 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Cabeçalho da Sidebar */}
         <div className="p-4 border-b border-base-300 flex items-center justify-between">
           <button
+            data-testid="sidebar-new-chat"
             onClick={onNewChat}
             className="btn btn-primary btn-sm max-lg:min-h-11 flex-1 gap-2 shadow-sm"
           >
@@ -116,6 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span>Nova Conversa</span>
           </button>
           <button 
+            data-testid="sidebar-fechar-barra-lateral"
             onClick={onClose}
             className="btn btn-ghost btn-sm btn-square max-lg:min-h-11 max-lg:min-w-11 lg:!hidden ml-2"
             aria-label="Fechar barra lateral"
@@ -130,6 +132,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40 pointer-events-none" aria-hidden="true" />
             <input
+              data-testid="sidebar-buscar-conversas"
               type="text"
               placeholder="Buscar por título, tag ou assunto falado..."
               value={searchTerm}
@@ -139,6 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             />
             {isSearching && (
               <button
+                data-testid="sidebar-limpar-busca"
                 type="button"
                 onClick={() => setSearchTerm('')}
                 className="btn btn-ghost btn-xs btn-circle absolute right-1.5 top-1/2 -translate-y-1/2 h-6 w-6 text-base-content/70 hover:text-base-content"
@@ -234,6 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         )}
                       </div>
                       <button
+                        data-testid="sidebar-search-result-delete"
                         onClick={(e) => {
                           e.stopPropagation();
                           if (confirm('Deseja excluir esta conversa?')) {
@@ -310,6 +315,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           )}
                         </div>
                         <button
+                          data-testid="sidebar-conversation-delete"
                           onClick={(e) => {
                             e.stopPropagation();
                             if (confirm('Deseja excluir esta conversa?')) {
@@ -338,6 +344,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             Workspace Ativo
           </label>
           <select
+            data-testid="sidebar-workspace-ativo"
             id="sidebar-workspace-select"
             aria-label="Workspace ativo"
             value={selectedProject}
@@ -413,6 +420,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               </div>
               <button 
+                data-testid="sidebar-trocar-conta-google"
                 className="btn btn-xs btn-outline btn-primary max-lg:min-h-11 max-lg:min-w-11 shrink-0 group-hover:btn-active text-[10px] px-2"
                 aria-label="Trocar conta Google"
                 onClick={(e) => {

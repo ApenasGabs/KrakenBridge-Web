@@ -86,6 +86,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Lado Esquerdo: Toggle Sidebar + Marca */}
       <div className="flex items-center gap-0.5 sm:gap-2 shrink-0 min-w-0">
         <button
+          data-testid="header-alternar-historico-de-conversas"
           onClick={onToggleSidebar}
           className="btn btn-ghost btn-sm btn-square max-lg:min-h-11 max-lg:min-w-11 shrink-0"
           title="Alternar histórico"

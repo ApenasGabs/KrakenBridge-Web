@@ -270,7 +270,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
         role="button"
         tabIndex={0}
         aria-label="Expandir cotas Antigravity"
-        className="fixed bottom-4 sm:bottom-6 right-3 sm:right-6 z-20 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 sm:py-2.5 rounded-full bg-base-100/95 backdrop-blur-md border border-base-300 shadow-2xl cursor-pointer hover:border-primary/50 hover:scale-105 transition-all text-xs font-sans group select-none max-w-[calc(100vw-1.5rem)]"
+        className="fixed bottom-4 sm:bottom-6 right-3 sm:right-6 z-20 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 sm:py-2.5 rounded-full bg-base-100 border border-base-300 shadow-lg cursor-pointer hover:border-primary/50 hover:scale-105 transition-all text-xs font-sans group select-none max-w-[calc(100vw-1.5rem)]"
         title="Clique para expandir as cotas oficiais Antigravity"
       >
         {fiveHourBucket && (
@@ -308,8 +308,8 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
     <div
       className={
         !isDesktop
-          ? 'w-full max-w-md max-h-[80dvh] overflow-y-auto rounded-2xl bg-base-100/98 backdrop-blur-xl border border-base-300 shadow-2xl p-4 text-xs font-sans text-base-content select-none animate-in fade-in slide-in-from-top-3 duration-200'
-          : 'fixed bottom-4 sm:bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-20 sm:w-96 max-w-full sm:max-w-[calc(100vw-2.5rem)] max-h-[85vh] overflow-y-auto rounded-2xl bg-base-100/98 backdrop-blur-xl border border-base-300 shadow-2xl p-3.5 sm:p-4 text-xs font-sans text-base-content select-none animate-in fade-in slide-in-from-bottom-3 duration-200'
+          ? 'w-full max-w-md max-h-[80dvh] overflow-y-auto rounded-2xl bg-base-100 border border-base-300 shadow-lg p-4 text-xs font-sans text-base-content select-none animate-in fade-in slide-in-from-top-3 duration-200'
+          : 'fixed bottom-4 sm:bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-20 sm:w-96 max-w-full sm:max-w-[calc(100vw-2.5rem)] max-h-[85vh] overflow-y-auto rounded-2xl bg-base-100 border border-base-300 shadow-lg p-3.5 sm:p-4 text-xs font-sans text-base-content select-none animate-in fade-in slide-in-from-bottom-3 duration-200'
       }
       data-testid="quota-bubble"
       onClick={(e) => e.stopPropagation()}
@@ -331,6 +331,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
 
         <div className="flex items-center gap-1">
           <button 
+            data-testid="quota-ajustar-calibrar-valores-manualmente"
             onClick={() => setShowConfig(!showConfig)}
             className={`min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 p-2 lg:p-1 flex items-center justify-center rounded-md transition-colors ${showConfig ? 'bg-base-200 text-base-content' : 'text-base-content/70 hover:text-base-content hover:bg-base-200'}`}
             title="Ajustar / Calibrar valores manualmente"
@@ -339,6 +340,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
           <button 
+            data-testid="quota-consultar-cota-oficial-do-google-agora"
             onClick={handleLiveRefresh}
             className={`min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 p-2 lg:p-1 flex items-center justify-center rounded-md text-base-content/70 hover:text-base-content hover:bg-base-200 transition-colors ${loading ? 'animate-spin' : ''}`}
             title="Consultar cota oficial do Google agora"
@@ -348,6 +350,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
           </button>
           {isDesktop && (
             <button 
+              data-testid="quota-minimizar-balao"
               onClick={() => setIsExpanded(false)}
               className="min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 p-2 lg:p-1 flex items-center justify-center rounded-md text-base-content/70 hover:text-base-content hover:bg-base-200 transition-colors"
               title="Minimizar balão"
@@ -380,6 +383,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
             <div>
               <label className="block text-base-content/70 text-[10px] mb-1">Gemini Semanal (%)</label>
               <input 
+                data-testid="quota-gemini-semanal"
                 type="number" 
                 min="0" 
                 max="100" 
@@ -392,6 +396,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
             <div>
               <label className="block text-base-content/70 text-[10px] mb-1">Gemini 5 Horas (%)</label>
               <input 
+                data-testid="quota-gemini-5-horas"
                 type="number" 
                 min="0" 
                 max="100" 
@@ -407,6 +412,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
             <div>
               <label className="block text-base-content/70 text-[10px] mb-1">Claude/GPT Semanal (%)</label>
               <input 
+                data-testid="quota-claude-gpt-semanal"
                 type="number" 
                 min="0" 
                 max="100" 
@@ -419,6 +425,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
             <div>
               <label className="block text-base-content/70 text-[10px] mb-1">Claude/GPT 5 Horas (%)</label>
               <input 
+                data-testid="quota-claude-gpt-5-horas"
                 type="number" 
                 min="0" 
                 max="100" 
@@ -432,12 +439,14 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
 
           <div className="flex justify-end gap-2 pt-1">
             <button 
+              data-testid="quota-config-cancel"
               onClick={() => setShowConfig(false)}
               className="px-2 py-1 text-[11px] rounded text-base-content/70 hover:text-base-content"
             >
               Cancelar
             </button>
             <button 
+              data-testid="quota-config-save"
               onClick={handleSaveSync}
               disabled={savingSync}
               className="px-2.5 py-1 text-[11px] rounded bg-success hover:bg-success/90 text-success-content font-medium flex items-center gap-1"
@@ -502,6 +511,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
       {overview && overview.accounts.length > 0 && (
         <div className="mt-3 pt-2.5 border-t border-base-300" data-testid="quota-multi-account-section">
           <button
+            data-testid="quota-toggle-accounts-detail"
             onClick={() => setShowAccountsDetail(!showAccountsDetail)}
             className="w-full flex items-center justify-between text-[11px] text-base-content/90 hover:text-base-content transition-colors py-0.5"
           >
@@ -597,6 +607,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
       {stats?.tokens && stats.tokens.recentTurns.length > 0 && (
         <div className="mt-3 pt-2.5 border-t border-base-300">
           <button 
+            data-testid="quota-toggle-tokens-detail"
             onClick={() => setShowTokensDetail(!showTokensDetail)}
             className="w-full flex items-center justify-between text-[11px] text-base-content/70 hover:text-base-content transition-colors py-0.5"
           >

@@ -254,6 +254,7 @@ const HubFlowContent: React.FC<HubViewProps> = ({
           <div className="relative flex-1 sm:w-48">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-base-content/40" />
             <input
+              data-testid="hub-filtrar-malha-de-agentes"
               type="text"
               placeholder="Filtrar malha..."
               aria-label="Filtrar malha de agentes"
@@ -265,6 +266,7 @@ const HubFlowContent: React.FC<HubViewProps> = ({
 
           {/* Toggle Apenas Ativos */}
           <button
+            data-testid="hub-mostrar-apenas-agentes-ativos"
             onClick={() => setOnlyRunning(!onlyRunning)}
             aria-label="Mostrar apenas agentes ativos"
             aria-pressed={onlyRunning}
@@ -281,6 +283,7 @@ const HubFlowContent: React.FC<HubViewProps> = ({
 
           {/* Botão Novo Chat Geral */}
           <button
+            data-testid="hub-nova-conversa"
             onClick={onNewChat}
             aria-label="Nova conversa"
             className="btn btn-xs btn-primary max-lg:min-h-11 max-lg:min-w-11 gap-1 rounded-lg shadow-sm shrink-0"

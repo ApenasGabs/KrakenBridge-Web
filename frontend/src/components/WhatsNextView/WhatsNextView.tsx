@@ -1005,6 +1005,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
           </button>
           {isAnyFilterActive && (
             <button
+              data-testid="whatsnext-limpar-todos-os-filtros"
               type="button"
               onClick={handleClearFilters}
               className="btn btn-ghost btn-sm min-h-[44px] text-error px-2.5 text-xs"
@@ -1066,6 +1067,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
               <div className="relative">
                 <Filter className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-base-content/40" />
                 <select
+                  data-testid="whatsnext-filtrar-por-projeto"
                   value={selectedRepo}
                   onChange={(e) => setSelectedRepo(e.target.value)}
                   aria-label="Filtrar por projeto"
@@ -1083,6 +1085,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
               <div className="relative flex-1 sm:flex-initial">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-base-content/40" />
                 <input
+                  data-testid="whatsnext-buscar-issues-e-prs"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -1092,6 +1095,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
                 />
                 {searchQuery && (
                   <button 
+                    data-testid="whatsnext-limpar-busca"
                     onClick={() => setSearchQuery('')}
                     aria-label="Limpar busca"
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-base-content/70 hover:text-base-content text-xs"
@@ -1110,6 +1114,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
               <div className="flex items-center gap-1 text-base-content/60">
                 <User className="w-3.5 h-3.5" />
                 <select
+                  data-testid="whatsnext-filtrar-por-autor"
                   value={authorFilter}
                   onChange={(e) => setAuthorFilter(e.target.value as typeof authorFilter)}
                   aria-label="Filtrar por autor"
@@ -1126,6 +1131,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
                 <div className="flex items-center gap-1 text-base-content/60 border-l border-base-300 pl-2">
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <select
+                    data-testid="whatsnext-filtrar-por-status-do-pr"
                     value={prStatusFilter}
                     onChange={(e) => setPrStatusFilter(e.target.value as typeof prStatusFilter)}
                     aria-label="Filtrar por status do PR"
@@ -1143,6 +1149,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
               <div className="flex items-center gap-1 text-base-content/60 border-l border-base-300 pl-2">
                 <Clock className="w-3.5 h-3.5" />
                 <select
+                  data-testid="whatsnext-ordenar-por"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                   aria-label="Ordenar por"
@@ -1405,6 +1412,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
                               <div className="flex flex-wrap gap-1.5 pt-0.5">
                                 {issue.labels.map((lbl) => (
                                   <button
+                                    data-testid="whatsnext-issue-label"
                                     key={lbl.name}
                                     onClick={() => setSelectedLabel(selectedLabel === lbl.name ? null : lbl.name)}
                                     className={`px-2 py-0.5 rounded-full text-[10px] font-medium border border-base-300/80 cursor-pointer hover:opacity-80 transition-all ${
@@ -1713,6 +1721,7 @@ export const WhatsNextView: React.FC<WhatsNextViewProps> = ({
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {pr.labels.map((lbl) => (
                               <button
+                                data-testid="whatsnext-pr-label"
                                 key={lbl.name}
                                 onClick={() => setSelectedLabel(selectedLabel === lbl.name ? null : lbl.name)}
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-medium border border-base-300/80 cursor-pointer hover:opacity-80 transition-all ${
