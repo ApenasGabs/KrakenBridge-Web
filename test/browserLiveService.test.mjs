@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BrowserLiveService,
-  isValidTargetId
+  isValidTargetId,
+  validateBrowserLiveInputAction
 } from '../dist-server/services/browserLiveService.js';
 
 class FakeCdpWebSocket {
@@ -254,5 +255,124 @@ test('subscribe faz fan-out CDP com 1 conexão por target, envia ACK, cacheia ú
   assert.equal(snapshotFrames[0].data.data, 'ZmFrZV9qcGVnX2J5dGVz');
 
   unsubC();
+  service.dispose();
+});
+
+test('validateBrowserLiveInputAction aceita ações válidas e bloqueia protocolos/coordenadas inseguros', () => {
+  assert.deepEqual(validateBrowserLiveInputAction({ type: 'click', x: 120.4, y: 80.6 }), {
+    type: 'click',
+    x: 120,
+    y: 81,
+    button: 'left'
+  });
+  assert.deepEqual(validateBrowserLiveInputAction({ type: 'text', text: 'Olá Kraken!' }), {
+    type: 'text',
+    text: 'Olá Kraken!'
+  });
+  assert.deepEqual(validateBrowserLiveInputAction({ type: 'key', key: 'Enter' }), {
+    type: 'key',
+    key: 'Enter'
+  });
+  assert.deepEqual(validateBrowserLiveInputAction({ type: 'navigate', url: 'https://apenasgabs.dev' }), {
+    type: 'navigate',
+    url: 'https://apenasgabs.dev'
+  });
+
+  // Inválidos / bloqueios de segurança
+  assert.equal(validateBrowserLiveInputAction({ type: 'click', x: -5, y: 10 }), null);
+  assert.equal(validateBrowserLiveInputAction({ type: 'click', x: 99999, y: 10 }), null);
+  assert.equal(validateBrowserLiveInputAction({ type: 'text', text: '' }), null);
+  assert.equal(validateBrowserLiveInputAction({ type: 'key', key: 'F12' }), null);
+  assert.equal(validateBrowserLiveInputAction({ type: 'navigate', url: 'javascript:alert(1)' }), null);
+  assert.equal(validateBrowserLiveInputAction({ type: 'navigate', url: 'file:///etc/passwd' }), null);
+  assert.equal(validateBrowserLiveInputAction({ type: 'navigate', url: 'chrome://settings' }), null);
+});
+
+test('dispatchInput envia comandos CDP para target ativo e recusa target desconectado', async () => {
+  const createdSockets = [];
+  const service = new BrowserLiveService({
+    baseUrl: 'http://192.168.31.5:9222',
+    token: 'secret',
+    pollIntervalMs: 60000,
+    fetchFn: async () =>
+      createJsonResponse([
+        {
+          id: 'INTERACTIVE_TARGET_01',
+          type: 'page',
+          title: 'Interactive App',
+          url: 'https://apenasgabs.dev/',
+          startedOn: 1000
+        }
+      ]),
+    createWebSocket: (url) => {
+      const sock = new FakeCdpWebSocket(url);
+      createdSockets.push(sock);
+      return sock;
+    }
+  });
+
+  // Sem conexão ativa deve recusar com ok: false
+  const disconnectedRes = await service.dispatchInput('INTERACTIVE_TARGET_01', {
+    type: 'click',
+    x: 50,
+    y: 50
+  });
+  assert.equal(disconnectedRes.ok, false);
+
+  const unsub = service.subscribe({}, () => {});
+  await new Promise((r) => setTimeout(r, 20));
+  createdSockets[0].open();
+
+  const clickRes = await service.dispatchInput('INTERACTIVE_TARGET_01', {
+    type: 'click',
+    x: 200,
+    y: 300,
+    button: 'left'
+  });
+  assert.equal(clickRes.ok, true);
+
+  const wheelRes = await service.dispatchInput('INTERACTIVE_TARGET_01', {
+    type: 'wheel',
+    x: 200,
+    y: 300,
+    deltaX: 0,
+    deltaY: 240
+  });
+  assert.equal(wheelRes.ok, true);
+
+  const textRes = await service.dispatchInput('INTERACTIVE_TARGET_01', {
+    type: 'text',
+    text: 'teste@apenasgabs.dev'
+  });
+  assert.equal(textRes.ok, true);
+
+  const keyRes = await service.dispatchInput('INTERACTIVE_TARGET_01', {
+    type: 'key',
+    key: 'Enter'
+  });
+  assert.equal(keyRes.ok, true);
+
+  const navRes = await service.dispatchInput('INTERACTIVE_TARGET_01', {
+    type: 'navigate',
+    url: 'https://example.com/'
+  });
+  assert.equal(navRes.ok, true);
+
+  const backRes = await service.dispatchInput('INTERACTIVE_TARGET_01', { type: 'back' });
+  const reloadRes = await service.dispatchInput('INTERACTIVE_TARGET_01', { type: 'reload' });
+  assert.equal(backRes.ok, true);
+  assert.equal(reloadRes.ok, true);
+
+  const sent = createdSockets[0].sent;
+  assert.ok(sent.some((m) => m.method === 'Input.dispatchMouseEvent' && m.params.type === 'mousePressed' && m.params.x === 200 && m.params.y === 300));
+  assert.ok(sent.some((m) => m.method === 'Input.dispatchMouseEvent' && m.params.type === 'mouseReleased'));
+  assert.ok(sent.some((m) => m.method === 'Input.dispatchMouseEvent' && m.params.type === 'mouseWheel' && m.params.deltaY === 240));
+  assert.ok(sent.some((m) => m.method === 'Input.insertText' && m.params.text === 'teste@apenasgabs.dev'));
+  assert.ok(sent.some((m) => m.method === 'Input.dispatchKeyEvent' && m.params.type === 'keyDown' && m.params.windowsVirtualKeyCode === 13));
+  assert.ok(sent.some((m) => m.method === 'Page.navigate' && m.params.url === 'https://example.com/'));
+  assert.ok(sent.some((m) => m.method === 'Runtime.evaluate' && m.params.expression === 'window.history.back()'));
+  assert.ok(sent.some((m) => m.method === 'Page.reload'));
+
+  unsub();
   service.dispose();
 });
