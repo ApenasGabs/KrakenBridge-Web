@@ -86,9 +86,11 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Lado Esquerdo: Toggle Sidebar + Marca */}
       <div className="flex items-center gap-0.5 sm:gap-2 shrink-0 min-w-0">
         <button
+          data-testid="header-alternar-historico-de-conversas"
           onClick={onToggleSidebar}
-          className="btn btn-ghost btn-sm btn-square shrink-0"
+          className="btn btn-ghost btn-sm btn-square max-lg:min-h-11 max-lg:min-w-11 shrink-0"
           title="Alternar histórico"
+          aria-label="Alternar histórico de conversas"
         >
           <Menu className="w-4 h-4" />
         </button>
@@ -114,8 +116,10 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="hidden md:inline-flex items-center bg-base-200/80 rounded-lg p-0.5 ml-0.5 sm:ml-2 shrink-0">
           <button
             data-testid="tab-status"
+            aria-label="Status"
+            aria-current={activeTab === 'status' ? 'page' : undefined}
             onClick={() => onTabChange('status')}
-            className={`min-h-[32px] sm:min-h-0 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
+            className={`max-lg:min-h-11 max-lg:min-w-11 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
               activeTab === 'status' 
                 ? 'bg-primary text-primary-content shadow-sm' 
                 : 'text-base-content/70 hover:text-base-content'
@@ -128,8 +132,10 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             data-testid="tab-office"
+            aria-label="Office"
+            aria-current={activeTab === 'office' ? 'page' : undefined}
             onClick={() => onTabChange('office')}
-            className={`min-h-[32px] sm:min-h-0 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
+            className={`max-lg:min-h-11 max-lg:min-w-11 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
               activeTab === 'office' 
                 ? 'bg-primary text-primary-content shadow-sm' 
                 : 'text-base-content/70 hover:text-base-content'
@@ -142,8 +148,10 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             data-testid="tab-whatsnext"
+            aria-label="What's Next"
+            aria-current={activeTab === 'whatsnext' ? 'page' : undefined}
             onClick={() => onTabChange('whatsnext')}
-            className={`min-h-[32px] sm:min-h-0 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
+            className={`max-lg:min-h-11 max-lg:min-w-11 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
               activeTab === 'whatsnext' 
                 ? 'bg-primary text-primary-content shadow-sm' 
                 : 'text-base-content/70 hover:text-base-content'
@@ -156,8 +164,10 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             data-testid="tab-chat"
+            aria-label="Chat"
+            aria-current={activeTab === 'chat' ? 'page' : undefined}
             onClick={() => onTabChange('chat')}
-            className={`min-h-[32px] sm:min-h-0 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
+            className={`max-lg:min-h-11 max-lg:min-w-11 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
               activeTab === 'chat' 
                 ? 'bg-primary text-primary-content shadow-sm' 
                 : 'text-base-content/70 hover:text-base-content'
@@ -169,8 +179,10 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             data-testid="tab-ide"
+            aria-label="IDE"
+            aria-current={activeTab === 'ide' ? 'page' : undefined}
             onClick={() => onTabChange('ide')}
-            className={`min-h-[32px] sm:min-h-0 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
+            className={`max-lg:min-h-11 max-lg:min-w-11 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
               activeTab === 'ide' 
                 ? 'bg-primary text-primary-content shadow-sm' 
                 : 'text-base-content/70 hover:text-base-content'
@@ -182,8 +194,10 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             data-testid="tab-memory"
+            aria-label="Memória"
+            aria-current={activeTab === 'memory' ? 'page' : undefined}
             onClick={() => onTabChange('memory')}
-            className={`min-h-[32px] sm:min-h-0 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
+            className={`max-lg:min-h-11 max-lg:min-w-11 px-1 sm:px-2 lg:px-2.5 py-1 text-xs rounded-md flex items-center justify-center gap-1 sm:gap-1.5 font-medium transition-all ${
               activeTab === 'memory' 
                 ? 'bg-primary text-primary-content shadow-sm' 
                 : 'text-base-content/70 hover:text-base-content'
@@ -203,9 +217,11 @@ export const Header: React.FC<HeaderProps> = ({
       {isDesktop ? (
       <div className="hidden lg:flex items-center gap-1 lg:gap-1.5 shrink-0">
         {/* Painel de Tokens / Água Desktop */}
-        <div 
+        <button
+          type="button"
           data-testid="header-quota-btn"
           onClick={onToggleQuota}
+          aria-label="Abrir painel de cotas e consumo"
           className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-md bg-base-200 hover:bg-base-300 border border-base-300 text-xs shrink-0 cursor-pointer transition-colors"
           title={showWaterMetrics ? "Consumo de água estimado na sessão ativa (Clique para abrir balão de cotas)" : "Consumo de tokens na sessão ativa (Clique para abrir balão de cotas)"}
         >
@@ -223,11 +239,14 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="hidden 2xl:inline text-[11px] text-base-content/60 truncate max-w-[80px] font-mono">
             {currentModel}
           </span>
-        </div>
+        </button>
 
         {/* Painel de Tokens / Água Compacto */}
-        <div 
+        <button
+          type="button"
+          data-testid="header-quota-btn-compact"
           onClick={onToggleQuota}
+          aria-label="Abrir painel de cotas e consumo"
           className="flex xl:hidden items-center gap-1 px-2 py-1 rounded-md bg-base-200 hover:bg-base-300 border border-base-300 text-xs shrink-0 cursor-pointer transition-colors"
           title={showWaterMetrics ? "Consumo de água estimado na sessão ativa (Clique para abrir balão de cotas)" : "Consumo de tokens na sessão ativa (Clique para abrir balão de cotas)"}
         >
@@ -241,7 +260,7 @@ export const Header: React.FC<HeaderProps> = ({
               ? formatWaterLiters(sessionUsage.sessionTotalTokens, true)
               : sessionUsage.sessionTotalTokens.toLocaleString()}
           </span>
-        </div>
+        </button>
 
         {/* Botão de Notificações / PWA */}
         <button
@@ -341,6 +360,7 @@ export const Header: React.FC<HeaderProps> = ({
             role="button"
             className="btn btn-ghost btn-xs btn-square h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer"
             title="Mais opções do Kraken"
+            aria-label="Mais opções do Kraken"
           >
             <MoreVertical className="w-4 h-4" />
           </div>
@@ -447,7 +467,8 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             data-testid="header-browser-live-chip-mobile"
             onClick={onToggleBrowserLive}
-            className="btn btn-xs h-8 px-1.5 gap-1 rounded-lg border border-error/40 bg-error/10 text-error font-mono text-[11px]"
+            aria-label="Abrir navegador ao vivo"
+            className="btn btn-xs h-11 min-h-11 px-1.5 gap-1 rounded-lg border border-error/40 bg-error/10 text-error font-mono text-[11px]"
             title={`Navegador ao vivo (${browserLiveCount} aba${browserLiveCount > 1 ? 's' : ''})`}
           >
             <Monitor className="w-3.5 h-3.5 shrink-0" />
@@ -460,7 +481,8 @@ export const Header: React.FC<HeaderProps> = ({
         <button 
           data-testid={isMobile ? 'header-quota-chip-mobile' : 'header-quota-btn'}
           onClick={onToggleQuota}
-          className="btn btn-ghost btn-xs px-1.5 sm:px-2 h-8 gap-1 font-mono text-[11px] rounded-lg border border-base-300/70 bg-base-200/70"
+          aria-label="Abrir painel de cotas e consumo"
+          className="btn btn-ghost btn-xs px-1.5 sm:px-2 h-11 min-h-11 min-w-11 gap-1 font-mono text-[11px] rounded-lg border border-base-300/70 bg-base-200/70"
           title={showWaterMetrics ? "Ver cotas e telemetria de consumo hídrico" : "Ver cotas Antigravity e telemetria de tokens"}
         >
           {isMobile && quotaFiveHourPercent !== null && quotaFiveHourPercent !== undefined && (
@@ -489,7 +511,8 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           data-testid={isMobile ? 'header-auth-btn-mobile' : 'header-auth-btn'}
           onClick={onOpenAuth}
-          className={`btn btn-ghost btn-xs btn-square h-8 w-8 rounded-lg border transition-all ${
+          aria-label="Gerenciar contas e autenticação"
+          className={`btn btn-ghost btn-xs btn-square h-11 w-11 min-h-11 rounded-lg border transition-all ${
             isAuthOk 
               ? 'bg-success/10 border-success/30 text-success' 
               : 'border-warning/50 text-warning bg-warning/10'
@@ -508,8 +531,9 @@ export const Header: React.FC<HeaderProps> = ({
           <div 
             tabIndex={0} 
             role="button"
-            className="btn btn-ghost btn-xs btn-square h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer"
+            className="btn btn-ghost btn-xs btn-square h-11 w-11 min-h-11 rounded-lg flex items-center justify-center cursor-pointer"
             title="Mais opções"
+            aria-label="Mais opções"
           >
             <MoreVertical className="w-4 h-4" />
           </div>

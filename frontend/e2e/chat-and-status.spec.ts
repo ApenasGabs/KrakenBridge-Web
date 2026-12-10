@@ -128,8 +128,11 @@ test.describe('E2E: Status, Chat, Cotas e Temas', () => {
     await setupMockApi(page);
     await page.goto('/');
 
-    // Balão de cotas visível por padrão
+    // Balão de cotas inicia recolhido no header (auditoria UX #260) e abre expandido pelo indicador
     const quotaBubble = page.getByTestId('quota-bubble');
+    const headerQuotaBtn = page.getByTestId('header-quota-btn');
+    await expect(quotaBubble).not.toBeVisible();
+    await headerQuotaBtn.click();
     await expect(quotaBubble).toBeVisible();
     await expect(page.getByText('Antigravity Quotas')).toBeVisible();
     await expect(page.getByText('Gemini Models')).toBeVisible();
@@ -143,7 +146,6 @@ test.describe('E2E: Status, Chat, Cotas e Temas', () => {
     await expect(quotaBubble).not.toBeVisible();
 
     // Reabre clicando no indicador de cotas/tokens no Header
-    const headerQuotaBtn = page.getByTestId('header-quota-btn');
     await headerQuotaBtn.click();
     await expect(quotaBubble).toBeVisible();
   });

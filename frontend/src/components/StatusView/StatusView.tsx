@@ -315,20 +315,25 @@ const StatusContent: React.FC<StatusViewProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2">
           {layoutMode !== 'stats' && layoutMode !== 'paperclip' && (
             <>
-              <div className="relative w-24 sm:w-44">
+              <div className="relative w-32 sm:w-44">
                 <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-base-content/40" />
                 <input
+                  data-testid="status-filtrar-malha-de-agentes"
                   type="text"
-                  placeholder="Filtrar malha..."
+                  placeholder="Filtrar..."
+                  aria-label="Filtrar malha de agentes"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="input input-xs input-bordered w-full pl-7 bg-base-200/50 rounded-lg text-xs"
+                  className="input input-xs input-bordered max-lg:min-h-11 w-full pl-7 bg-base-200/50 rounded-lg text-xs"
                 />
               </div>
 
               <button
+                data-testid="status-mostrar-apenas-agentes-ativos"
                 onClick={() => setOnlyRunning(!onlyRunning)}
-                className={`btn btn-xs rounded-lg gap-1 transition-all ${
+                aria-label="Mostrar apenas agentes ativos"
+                aria-pressed={onlyRunning}
+                className={`btn btn-xs max-lg:min-h-11 rounded-lg gap-1 transition-all ${
                   onlyRunning 
                     ? 'btn-primary shadow-xs' 
                     : 'btn-ghost border border-base-300 text-base-content/70 hover:bg-base-200'
@@ -342,8 +347,9 @@ const StatusContent: React.FC<StatusViewProps> = ({
           )}
 
           <button
+            data-testid="status-novo-agente"
             onClick={onNewChat}
-            className="btn btn-xs btn-primary gap-1 rounded-lg shadow-xs shrink-0"
+            className="btn btn-xs btn-primary max-lg:min-h-11 gap-1 rounded-lg shadow-xs shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span className="text-[11px]">Novo Agente</span>

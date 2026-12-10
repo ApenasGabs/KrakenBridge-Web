@@ -1367,6 +1367,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           {/* Área de Digitação do Prompt */}
           <textarea
             data-testid="chat-textarea"
+            aria-label="Mensagem para o Kraken"
             ref={textareaRef}
             rows={2}
             value={prompt}

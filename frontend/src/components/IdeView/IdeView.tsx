@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ExternalLink, RotateCw, Code2, AlertCircle, Monitor } from 'lucide-react';
 import { useViewport } from '../../hooks/useViewport';
+
+/** Tempo máximo aguardando o iframe do code-server antes de exibir o fallback amigável. */
+export const IDE_LOAD_TIMEOUT_MS = 15000;
 
 interface IdeViewProps {
   codeServerPort?: number;
@@ -14,14 +17,22 @@ export const IdeView: React.FC<IdeViewProps> = ({
   const { isMobile } = useViewport();
   const [iframeKey, setIframeKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasTimedOut, setHasTimedOut] = useState(false);
 
   const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
   const ideUrl = `http://${hostname}:${codeServerPort}/?folder=${encodeURIComponent(workspaceDir)}`;
 
   const handleReload = () => {
     setIsLoading(true);
+    setHasTimedOut(false);
     setIframeKey(prev => prev + 1);
   };
+
+  useEffect(() => {
+    if (isMobile || !isLoading) return;
+    const timer = window.setTimeout(() => setHasTimedOut(true), IDE_LOAD_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [isMobile, isLoading, iframeKey]);
 
   if (isMobile) {
     return (
@@ -104,6 +115,48 @@ export const IdeView: React.FC<IdeViewProps> = ({
 
       {/* Frame da IDE com Loading */}
       <div className="flex-1 relative w-full h-full">
+        {isLoading && hasTimedOut && (
+          <div
+            data-testid="ide-load-fallback"
+            role="alert"
+            className="absolute inset-0 flex items-center justify-center bg-base-100 z-20 p-6 text-center"
+          >
+            <div className="max-w-sm w-full p-6 rounded-2xl bg-base-200/60 border border-base-300 shadow-sm space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-warning/15 text-warning mx-auto flex items-center justify-center">
+                <AlertCircle className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-base font-bold text-base-content">
+                  O code-server não respondeu
+                </h2>
+                <p className="text-xs text-base-content/70 leading-relaxed">
+                  O VS Code em <span className="font-mono">{hostname}:{codeServerPort}</span> não carregou a tempo. Verifique se o serviço está ativo, tente novamente ou abra o editor em uma nova aba.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleReload}
+                  data-testid="ide-retry-btn"
+                  className="btn btn-sm btn-outline gap-2"
+                >
+                  <RotateCw className="w-4 h-4" />
+                  Tentar novamente
+                </button>
+                <a
+                  href={ideUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-sm btn-primary gap-2"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Abrir em nova aba
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+
         {isLoading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-base-100 z-10 gap-3">
             <span className="loading loading-spinner loading-md text-primary" />
@@ -114,7 +167,10 @@ export const IdeView: React.FC<IdeViewProps> = ({
         <iframe
           key={iframeKey}
           src={ideUrl}
-          onLoad={() => setIsLoading(false)}
+          onLoad={() => {
+            setIsLoading(false);
+            setHasTimedOut(false);
+          }}
           className="w-full h-full border-0"
           title="VS Code IDE"
           allow="clipboard-read; clipboard-write"

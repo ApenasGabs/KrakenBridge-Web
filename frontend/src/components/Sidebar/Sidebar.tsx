@@ -109,15 +109,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Cabeçalho da Sidebar */}
         <div className="p-4 border-b border-base-300 flex items-center justify-between">
           <button
+            data-testid="sidebar-new-chat"
             onClick={onNewChat}
-            className="btn btn-primary btn-sm flex-1 gap-2 shadow-sm"
+            className="btn btn-primary btn-sm max-lg:min-h-11 flex-1 gap-2 shadow-sm"
           >
             <Plus className="w-4 h-4" />
             <span>Nova Conversa</span>
           </button>
           <button 
+            data-testid="sidebar-fechar-barra-lateral"
             onClick={onClose}
-            className="btn btn-ghost btn-sm btn-square lg:!hidden ml-2"
+            className="btn btn-ghost btn-sm btn-square max-lg:min-h-11 max-lg:min-w-11 lg:!hidden ml-2"
+            aria-label="Fechar barra lateral"
+            title="Fechar barra lateral"
           >
             <X className="w-4 h-4" />
           </button>
@@ -126,20 +130,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Campo de Busca */}
         <div className="px-4 py-2">
           <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-base-content/40" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40 pointer-events-none" aria-hidden="true" />
             <input
+              data-testid="sidebar-buscar-conversas"
               type="text"
               placeholder="Buscar por título, tag ou assunto falado..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="input input-sm input-bordered w-full pl-9 pr-8 bg-base-200/50"
+              aria-label="Buscar conversas"
+              className="input input-sm input-bordered max-lg:min-h-11 w-full pl-9 pr-8 bg-base-200/50"
             />
             {isSearching && (
               <button
+                data-testid="sidebar-limpar-busca"
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="btn btn-ghost btn-xs btn-circle absolute right-1.5 top-1.5 h-6 w-6 text-base-content/50 hover:text-base-content"
+                className="btn btn-ghost btn-xs btn-circle absolute right-1.5 top-1/2 -translate-y-1/2 h-6 w-6 text-base-content/70 hover:text-base-content"
                 title="Limpar busca"
+                aria-label="Limpar busca"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -152,7 +160,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {isSearching ? (
             /* Modo de Busca Ativa: Lista Ordenada por Relevância Ponderada */
             rankedConversations.length === 0 ? (
-              <div className="text-center py-8 text-base-content/50 text-sm px-4">
+              <div className="text-center py-8 text-base-content/70 text-sm px-4">
                 <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30" />
                 <p>Nenhuma conversa encontrada para <span className="font-semibold text-base-content/80 font-mono">"{searchTerm}"</span></p>
                 <button
@@ -230,14 +238,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         )}
                       </div>
                       <button
+                        data-testid="sidebar-search-result-delete"
                         onClick={(e) => {
                           e.stopPropagation();
                           if (confirm('Deseja excluir esta conversa?')) {
                             onDelete(item.id);
                           }
                         }}
-                        className="opacity-0 group-hover:opacity-100 hover:text-error transition-opacity p-1 rounded shrink-0 ml-1 mt-0.5"
+                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-lg:opacity-100 hover:text-error transition-opacity p-1 max-lg:min-h-11 max-lg:min-w-11 flex items-center justify-center rounded shrink-0 ml-1"
                         title="Excluir conversa"
+                        aria-label="Excluir conversa"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -249,14 +259,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ) : (
             /* Modo Padrão: Agrupamento Temporal */
             grouped.length === 0 ? (
-              <div className="text-center py-8 text-base-content/50 text-sm">
+              <div className="text-center py-8 text-base-content/70 text-sm">
                 <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30" />
                 Nenhuma conversa encontrada
               </div>
             ) : (
               grouped.map(group => (
                 <div key={group.label} className="space-y-1">
-                  <div className="px-3 text-xs font-semibold text-base-content/50 uppercase tracking-wider flex items-center gap-1.5 pt-2">
+                  <div className="px-3 text-xs font-semibold text-base-content/70 uppercase tracking-wider flex items-center gap-1.5 pt-2">
                     <Clock className="w-3 h-3" />
                     {group.label}
                   </div>
@@ -305,14 +315,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           )}
                         </div>
                         <button
+                          data-testid="sidebar-conversation-delete"
                           onClick={(e) => {
                             e.stopPropagation();
                             if (confirm('Deseja excluir esta conversa?')) {
                               onDelete(item.id);
                             }
                           }}
-                          className="opacity-0 group-hover:opacity-100 hover:text-error transition-opacity p-1 rounded"
+                          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-lg:opacity-100 hover:text-error transition-opacity p-1 max-lg:min-h-11 max-lg:min-w-11 flex items-center justify-center rounded"
                           title="Excluir conversa"
+                          aria-label="Excluir conversa"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -327,14 +339,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Seletor de Workspace / Subprojeto */}
         <div className="p-3 border-t border-base-300 bg-base-200/40">
-          <label className="text-xs font-medium text-base-content/60 flex items-center gap-1.5 mb-1.5">
+          <label htmlFor="sidebar-workspace-select" className="text-xs font-medium text-base-content/70 flex items-center gap-1.5 mb-1.5">
             <FolderGit2 className="w-3.5 h-3.5 text-primary" />
             Workspace Ativo
           </label>
           <select
+            data-testid="sidebar-workspace-ativo"
+            id="sidebar-workspace-select"
+            aria-label="Workspace ativo"
             value={selectedProject}
             onChange={(e) => onSelectProject(e.target.value)}
-            className="select select-bordered select-xs w-full bg-base-100"
+            className="select select-bordered select-xs max-lg:min-h-11 w-full bg-base-100"
           >
             <option value="">Raiz (/workspace)</option>
             {projects.map(proj => (
@@ -399,13 +414,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span>{authStatus?.email ? authStatus.email.split('@')[0] : 'Conta Google'}</span>
                     <span className="badge badge-xs badge-success">Online</span>
                   </div>
-                  <div className="text-[10px] text-base-content/50 font-mono truncate">
+                  <div className="text-[10px] text-base-content/70 font-mono truncate">
                     {authStatus?.email || 'Nenhuma conta'}
                   </div>
                 </div>
               </div>
               <button 
-                className="btn btn-xs btn-outline btn-primary shrink-0 group-hover:btn-active text-[10px] px-2"
+                data-testid="sidebar-trocar-conta-google"
+                className="btn btn-xs btn-outline btn-primary max-lg:min-h-11 max-lg:min-w-11 shrink-0 group-hover:btn-active text-[10px] px-2"
+                aria-label="Trocar conta Google"
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpenAuth();

@@ -72,7 +72,8 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
   const { isDesktop } = useViewport();
   const [stats, setStats] = useState<QuotaStats | null>(null);
   const [showWaterMetrics] = useWaterMetrics();
-  // Em viewports < 1024px (mobile/tablet) inicia recolhido para não obstruir a área principal
+  // Em viewports < 1024px (mobile/tablet) inicia recolhido para não obstruir a área principal.
+  // No desktop o estado recolhido padrão fica no header (showQuotaBubble=false); ao abrir, exibe expandido.
   const [isExpanded, setIsExpanded] = useState<boolean>(
     () => typeof window === 'undefined' || window.innerWidth >= 1024
   );
@@ -263,31 +264,41 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
       <div 
         data-testid="quota-bubble-minimized"
         onClick={() => setIsExpanded(true)}
-        className="fixed bottom-4 sm:bottom-6 right-3 sm:right-6 z-20 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 sm:py-2.5 rounded-full bg-[#131518]/95 backdrop-blur-md border border-neutral-800 shadow-2xl cursor-pointer hover:border-neutral-700 hover:scale-105 transition-all text-xs font-sans group select-none max-w-[calc(100vw-1.5rem)]"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setIsExpanded(true);
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-label="Expandir cotas Antigravity"
+        className="fixed bottom-4 sm:bottom-6 right-3 sm:right-6 z-20 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 sm:py-2.5 rounded-full bg-base-100 border border-base-300 shadow-lg cursor-pointer hover:border-primary/50 hover:scale-105 transition-all text-xs font-sans group select-none max-w-[calc(100vw-1.5rem)]"
         title="Clique para expandir as cotas oficiais Antigravity"
       >
         {fiveHourBucket && (
-          <span className="flex items-center gap-1.5 font-medium text-neutral-300">
+          <span className="flex items-center gap-1.5 font-medium text-base-content/90">
             <QuotaGauge percent={fiveHourBucket.remaining} size={18} strokeWidth={3} />
-            <span>Gemini 5h: <b className="text-white">{fiveHourBucket.remaining}%</b></span>
+            <span>Gemini 5h: <b className="text-base-content">{fiveHourBucket.remaining}%</b></span>
           </span>
         )}
-        {fiveHourBucket && weeklyBucket && <span className="text-neutral-600">|</span>}
+        {fiveHourBucket && weeklyBucket && <span className="text-base-content/40">|</span>}
         {weeklyBucket && (
-          <span className="flex items-center gap-1.5 font-medium text-neutral-400">
+          <span className="flex items-center gap-1.5 font-medium text-base-content/70">
             <QuotaGauge percent={weeklyBucket.remaining} size={18} strokeWidth={3} />
-            <span>7d: <b className="text-white">{weeklyBucket.remaining}%</b></span>
+            <span>7d: <b className="text-base-content">{weeklyBucket.remaining}%</b></span>
           </span>
         )}
-        <Maximize2 className="w-3.5 h-3.5 text-neutral-500 group-hover:text-neutral-300 transition-colors ml-0.5" />
+        <Maximize2 className="w-3.5 h-3.5 text-base-content/60 group-hover:text-base-content transition-colors ml-0.5" />
         <button
           data-testid="quota-bubble-minimized-close"
           onClick={(e) => {
             e.stopPropagation();
             onClose();
           }}
-          className="min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 p-1.5 sm:p-1 -mr-1 sm:mr-0 flex items-center justify-center rounded-full text-neutral-400 hover:text-red-400 hover:bg-neutral-800/60 transition-colors ml-0.5"
+          className="min-h-8 min-w-8 p-1 flex items-center justify-center rounded-full text-base-content/70 hover:text-error hover:bg-base-200 transition-colors ml-0.5"
           title="Fechar balão"
+          aria-label="Fechar balão"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -300,22 +311,22 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
     <div
       className={
         !isDesktop
-          ? 'w-full max-w-md max-h-[80dvh] overflow-y-auto rounded-2xl bg-[#121417]/98 backdrop-blur-xl border border-neutral-800/90 shadow-2xl p-4 text-xs font-sans text-neutral-200 select-none animate-in fade-in slide-in-from-top-3 duration-200'
-          : 'fixed bottom-4 sm:bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-20 sm:w-96 max-w-full sm:max-w-[calc(100vw-2.5rem)] max-h-[85vh] overflow-y-auto rounded-2xl bg-[#121417]/98 backdrop-blur-xl border border-neutral-800/90 shadow-2xl p-3.5 sm:p-4 text-xs font-sans text-neutral-200 select-none animate-in fade-in slide-in-from-bottom-3 duration-200'
+          ? 'w-full max-w-md max-h-[80dvh] overflow-y-auto rounded-2xl bg-base-100 border border-base-300 shadow-lg p-4 text-xs font-sans text-base-content select-none animate-in fade-in slide-in-from-top-3 duration-200'
+          : 'fixed bottom-4 sm:bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-20 sm:w-96 max-w-full sm:max-w-[calc(100vw-2.5rem)] max-h-[85vh] overflow-y-auto rounded-2xl bg-base-100 border border-base-300 shadow-lg p-3.5 sm:p-4 text-xs font-sans text-base-content select-none animate-in fade-in slide-in-from-bottom-3 duration-200'
       }
       data-testid="quota-bubble"
       onClick={(e) => e.stopPropagation()}
     >
       
       {/* Barra de controle discreta no topo */}
-      <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-neutral-800/80">
+      <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-base-300">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span className="text-xs font-semibold tracking-wide text-neutral-300">
+          <span className="w-2 h-2 rounded-full bg-success animate-pulse"></span>
+          <span className="text-xs font-semibold tracking-wide text-base-content/90">
             Antigravity Quotas
           </span>
           {stats?.source === 'official_google' && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-400 border border-emerald-800/60 font-medium">
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/15 text-success border border-success/30 font-medium">
               Google Oficial
             </span>
           )}
@@ -323,24 +334,30 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
 
         <div className="flex items-center gap-1">
           <button 
+            data-testid="quota-ajustar-calibrar-valores-manualmente"
             onClick={() => setShowConfig(!showConfig)}
-            className={`min-h-[36px] min-w-[36px] sm:min-h-[28px] sm:min-w-[28px] p-2 sm:p-1 flex items-center justify-center rounded-md transition-colors ${showConfig ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/60'}`}
+            className={`min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 p-2 lg:p-1 flex items-center justify-center rounded-md transition-colors ${showConfig ? 'bg-base-200 text-base-content' : 'text-base-content/70 hover:text-base-content hover:bg-base-200'}`}
             title="Ajustar / Calibrar valores manualmente"
+            aria-label="Ajustar / Calibrar valores manualmente"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
           <button 
+            data-testid="quota-consultar-cota-oficial-do-google-agora"
             onClick={handleLiveRefresh}
-            className={`min-h-[36px] min-w-[36px] sm:min-h-[28px] sm:min-w-[28px] p-2 sm:p-1 flex items-center justify-center rounded-md text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/60 transition-colors ${loading ? 'animate-spin' : ''}`}
+            className={`min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 p-2 lg:p-1 flex items-center justify-center rounded-md text-base-content/70 hover:text-base-content hover:bg-base-200 transition-colors ${loading ? 'animate-spin' : ''}`}
             title="Consultar cota oficial do Google agora"
+            aria-label="Consultar cota oficial do Google agora"
           >
             <RotateCw className="w-3.5 h-3.5" />
           </button>
           {isDesktop && (
             <button 
+              data-testid="quota-minimizar-balao"
               onClick={() => setIsExpanded(false)}
-              className="min-h-[36px] min-w-[36px] sm:min-h-[28px] sm:min-w-[28px] p-2 sm:p-1 flex items-center justify-center rounded-md text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/60 transition-colors"
+              className="min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 p-2 lg:p-1 flex items-center justify-center rounded-md text-base-content/70 hover:text-base-content hover:bg-base-200 transition-colors"
               title="Minimizar balão"
+              aria-label="Minimizar balão"
             >
               <Minimize2 className="w-3.5 h-3.5" />
             </button>
@@ -348,8 +365,9 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
           <button 
             data-testid="quota-bubble-close"
             onClick={onClose}
-            className="min-h-[36px] min-w-[36px] sm:min-h-[28px] sm:min-w-[28px] p-2 sm:p-1 flex items-center justify-center rounded-md text-neutral-400 hover:text-red-400 hover:bg-neutral-800/60 transition-colors"
+            className="min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 p-2 lg:p-1 flex items-center justify-center rounded-md text-base-content/70 hover:text-error hover:bg-base-200 transition-colors"
             title="Fechar balão"
+            aria-label="Fechar balão"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -358,73 +376,83 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
 
       {/* Painel opcional de Calibração / Sincronização */}
       {showConfig && (
-        <div className="mb-3.5 p-3 rounded-xl bg-neutral-900/90 border border-neutral-700/60 space-y-2.5 animate-in fade-in duration-150">
-          <div className="text-[11px] font-semibold text-neutral-300 flex items-center justify-between">
+        <div className="mb-3.5 p-3 rounded-xl bg-base-200 border border-base-300 space-y-2.5 animate-in fade-in duration-150">
+          <div className="text-[11px] font-semibold text-base-content/90 flex items-center justify-between">
             <span>Calibrar Valores da Conta</span>
-            <span className="text-[10px] text-neutral-500">Espelhar com Antigravity</span>
+            <span className="text-[10px] text-base-content/60">Espelhar com Antigravity</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <div>
-              <label className="block text-neutral-400 text-[10px] mb-1">Gemini Semanal (%)</label>
+              <label className="block text-base-content/70 text-[10px] mb-1">Gemini Semanal (%)</label>
               <input 
+                data-testid="quota-gemini-semanal"
                 type="number" 
                 min="0" 
                 max="100" 
                 value={geminiWeekly}
+                aria-label="Gemini Semanal (%)"
                 onChange={(e) => setGeminiWeekly(Number(e.target.value))}
-                className="w-full bg-neutral-800 border border-neutral-700 rounded px-2 py-1 text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-base-200 border border-base-300 rounded px-2 py-1 text-base-content text-xs font-mono focus:outline-none focus:border-success"
               />
             </div>
             <div>
-              <label className="block text-neutral-400 text-[10px] mb-1">Gemini 5 Horas (%)</label>
+              <label className="block text-base-content/70 text-[10px] mb-1">Gemini 5 Horas (%)</label>
               <input 
+                data-testid="quota-gemini-5-horas"
                 type="number" 
                 min="0" 
                 max="100" 
                 value={gemini5h}
+                aria-label="Gemini 5 Horas (%)"
                 onChange={(e) => setGemini5h(Number(e.target.value))}
-                className="w-full bg-neutral-800 border border-neutral-700 rounded px-2 py-1 text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-base-200 border border-base-300 rounded px-2 py-1 text-base-content text-xs font-mono focus:outline-none focus:border-success"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <div>
-              <label className="block text-neutral-400 text-[10px] mb-1">Claude/GPT Semanal (%)</label>
+              <label className="block text-base-content/70 text-[10px] mb-1">Claude/GPT Semanal (%)</label>
               <input 
+                data-testid="quota-claude-gpt-semanal"
                 type="number" 
                 min="0" 
                 max="100" 
                 value={claudeWeekly}
+                aria-label="Claude/GPT Semanal (%)"
                 onChange={(e) => setClaudeWeekly(Number(e.target.value))}
-                className="w-full bg-neutral-800 border border-neutral-700 rounded px-2 py-1 text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-base-200 border border-base-300 rounded px-2 py-1 text-base-content text-xs font-mono focus:outline-none focus:border-success"
               />
             </div>
             <div>
-              <label className="block text-neutral-400 text-[10px] mb-1">Claude/GPT 5 Horas (%)</label>
+              <label className="block text-base-content/70 text-[10px] mb-1">Claude/GPT 5 Horas (%)</label>
               <input 
+                data-testid="quota-claude-gpt-5-horas"
                 type="number" 
                 min="0" 
                 max="100" 
                 value={claude5h}
+                aria-label="Claude/GPT 5 Horas (%)"
                 onChange={(e) => setClaude5h(Number(e.target.value))}
-                className="w-full bg-neutral-800 border border-neutral-700 rounded px-2 py-1 text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-base-200 border border-base-300 rounded px-2 py-1 text-base-content text-xs font-mono focus:outline-none focus:border-success"
               />
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-1">
             <button 
+              data-testid="quota-config-cancel"
               onClick={() => setShowConfig(false)}
-              className="px-2 py-1 text-[11px] rounded text-neutral-400 hover:text-white"
+              className="px-2 py-1 text-[11px] rounded text-base-content/70 hover:text-base-content"
             >
               Cancelar
             </button>
             <button 
+              data-testid="quota-config-save"
               onClick={handleSaveSync}
               disabled={savingSync}
-              className="px-2.5 py-1 text-[11px] rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center gap-1"
+              className="px-2.5 py-1 text-[11px] rounded bg-success hover:bg-success/90 text-success-content font-medium flex items-center gap-1"
             >
               <Check className="w-3 h-3" />
               Salvar
@@ -439,12 +467,12 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
           <div key={group.name || gIdx}>
             {/* Título do Grupo com Ícone de Informação */}
             <div className="flex items-center gap-1.5 mb-2 px-0.5">
-              <span className="text-[13px] font-medium text-neutral-200">
+              <span className="text-[13px] font-medium text-base-content">
                 {group.name}
               </span>
               {group.description && (
                 <div 
-                  className="tooltip tooltip-right text-neutral-500 hover:text-neutral-400 cursor-help"
+                  className="tooltip tooltip-right text-base-content/60 hover:text-base-content/80 cursor-help"
                   data-tip={group.description}
                 >
                   <Info className="w-3.5 h-3.5" />
@@ -453,23 +481,23 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
             </div>
 
             {/* Card Agrupado */}
-            <div className="rounded-xl bg-[#17191d] border border-neutral-800/80 overflow-hidden shadow-sm">
+            <div className="rounded-xl bg-base-200 border border-base-300 overflow-hidden shadow-sm">
               {group.buckets.map((bucket, bIdx) => (
                 <React.Fragment key={bucket.name || bIdx}>
-                  {bIdx > 0 && <div className="border-t border-neutral-800/70" />}
+                  {bIdx > 0 && <div className="border-t border-base-300" />}
                   <div className="p-3.5 flex items-center justify-between gap-3">
                     <div className="space-y-0.5 min-w-0 pr-2">
-                      <div className="text-[13px] text-neutral-100 font-normal leading-tight">
+                      <div className="text-[13px] text-base-content font-normal leading-tight">
                         {bucket.name}
                       </div>
                       {bucket.message && (
-                        <div className="text-[11px] text-neutral-400 leading-normal">
+                        <div className="text-[11px] text-base-content/70 leading-normal">
                           {bucket.message}
                         </div>
                       )}
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[14px] font-semibold text-neutral-100 font-sans">
+                      <span className="text-[14px] font-semibold text-base-content font-sans">
                         {bucket.remaining}%
                       </span>
                       <QuotaGauge percent={bucket.remaining} size={28} strokeWidth={3.5} />
@@ -484,13 +512,14 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
 
       {/* Contas Logadas (AGY + Claude Code) com Cache Auto-Atualizável */}
       {overview && overview.accounts.length > 0 && (
-        <div className="mt-3 pt-2.5 border-t border-neutral-800/60" data-testid="quota-multi-account-section">
+        <div className="mt-3 pt-2.5 border-t border-base-300" data-testid="quota-multi-account-section">
           <button
+            data-testid="quota-toggle-accounts-detail"
             onClick={() => setShowAccountsDetail(!showAccountsDetail)}
-            className="w-full flex items-center justify-between text-[11px] text-neutral-300 hover:text-white transition-colors py-0.5"
+            className="w-full flex items-center justify-between text-[11px] text-base-content/90 hover:text-base-content transition-colors py-0.5"
           >
             <span className="flex items-center gap-1.5 font-medium">
-              <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <Users className="w-3.5 h-3.5 text-success shrink-0" />
               <span>Contas Logadas ({overview.accounts.length})</span>
             </span>
             {showAccountsDetail ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -504,31 +533,31 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
                 return (
                   <div
                     key={`${acc.engine || 'agy'}:${acc.email}`}
-                    className="p-2 rounded-lg bg-[#17191d] border border-neutral-800/80 text-[11px] space-y-1.5"
+                    className="p-2 rounded-lg bg-base-200 border border-base-300 text-[11px] space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span
                           className={`px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wide shrink-0 ${
                             isClaude
-                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                              : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                              ? 'bg-warning/15 text-warning border border-warning/30'
+                              : 'bg-info/15 text-info border border-info/30'
                           }`}
                         >
                           {isClaude ? 'Claude' : 'AGY'}
                         </span>
-                        <span className="truncate text-neutral-200 font-medium" title={acc.email}>
+                        <span className="truncate text-base-content font-medium" title={acc.email}>
                           {acc.email}
                         </span>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         {acc.planTier && (
-                          <span className="px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300 text-[9px] uppercase">
+                          <span className="px-1.5 py-0.5 rounded bg-base-200 text-base-content/90 text-[9px] uppercase">
                             {acc.planTier}
                           </span>
                         )}
                         {acc.isActive && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[9px] font-semibold">
+                          <span className="px-1.5 py-0.5 rounded bg-success/15 text-success text-[9px] font-semibold">
                             Ativa
                           </span>
                         )}
@@ -537,23 +566,23 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
 
                     {isClaude ? (
                       claudeBuckets.length > 0 ? (
-                        <div className="flex items-center gap-3 text-[10px] text-neutral-400">
+                        <div className="flex items-center gap-3 text-[10px] text-base-content/70">
                           {claudeBuckets.map((b) => (
                             <span key={b.name}>
-                              {b.window === '5h' ? '5h' : '7d'}: <b className="text-neutral-200">{b.remaining}%</b>
+                              {b.window === '5h' ? '5h' : '7d'}: <b className="text-base-content">{b.remaining}%</b>
                             </span>
                           ))}
                         </div>
                       ) : (
-                        <div className="text-[10px] text-neutral-400 truncate">
+                        <div className="text-[10px] text-base-content/70 truncate">
                           {acc.groups?.[0]?.description || 'Autenticado'}
                         </div>
                       )
                     ) : (
-                      <div className="flex items-center gap-3 text-[10px] text-neutral-400">
-                        <span>Gemini: <b className="text-neutral-200">{acc.modelSummary.gemini.remaining}%</b></span>
-                        <span>Claude/GPT: <b className="text-neutral-200">{acc.modelSummary.claudeGpt.remaining}%</b></span>
-                        <span>Argon: <b className="text-neutral-200">{acc.modelSummary.geminiArgon.remaining}%</b></span>
+                      <div className="flex items-center gap-3 text-[10px] text-base-content/70">
+                        <span>Gemini: <b className="text-base-content">{acc.modelSummary.gemini.remaining}%</b></span>
+                        <span>Claude/GPT: <b className="text-base-content">{acc.modelSummary.claudeGpt.remaining}%</b></span>
+                        <span>Argon: <b className="text-base-content">{acc.modelSummary.geminiArgon.remaining}%</b></span>
                       </div>
                     )}
                   </div>
@@ -561,7 +590,7 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
               })}
 
               {overview.cacheMeta && (
-                <div className="flex items-center justify-between text-[10px] text-neutral-500 px-0.5 pt-0.5">
+                <div className="flex items-center justify-between text-[10px] text-base-content/60 px-0.5 pt-0.5">
                   <span>
                     Cache: {overview.cacheMeta.lastRefreshedAt
                       ? new Date(overview.cacheMeta.lastRefreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -579,10 +608,11 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
 
       {/* Detalhes de Tokens / Água consumidos (Opcional colapsável) */}
       {stats?.tokens && stats.tokens.recentTurns.length > 0 && (
-        <div className="mt-3 pt-2.5 border-t border-neutral-800/60">
+        <div className="mt-3 pt-2.5 border-t border-base-300">
           <button 
+            data-testid="quota-toggle-tokens-detail"
             onClick={() => setShowTokensDetail(!showTokensDetail)}
-            className="w-full flex items-center justify-between text-[11px] text-neutral-400 hover:text-neutral-200 transition-colors py-0.5"
+            className="w-full flex items-center justify-between text-[11px] text-base-content/70 hover:text-base-content transition-colors py-0.5"
           >
             <span className="flex items-center gap-1.5">
               {showWaterMetrics && <Droplets className="w-3.5 h-3.5 text-info shrink-0" />}
@@ -598,9 +628,9 @@ export const QuotaBubble: React.FC<QuotaBubbleProps> = ({
           {showTokensDetail && (
             <div className="mt-2 space-y-1.5 max-h-36 overflow-y-auto pr-1">
               {stats.tokens.recentTurns.slice(0, 5).map((turn) => (
-                <div key={turn.id} className="flex items-center justify-between text-[10px] bg-neutral-900/60 px-2 py-1 rounded border border-neutral-800/50">
-                  <span className="truncate max-w-[170px] text-neutral-300 font-mono">{turn.model}</span>
-                  <span className={`${showWaterMetrics ? 'text-info font-bold' : 'text-emerald-400 font-medium'} font-mono`}>
+                <div key={turn.id} className="flex items-center justify-between text-[10px] bg-base-200 px-2 py-1 rounded border border-base-300">
+                  <span className="truncate max-w-[170px] text-base-content/90 font-mono">{turn.model}</span>
+                  <span className={`${showWaterMetrics ? 'text-info font-bold' : 'text-success font-medium'} font-mono`}>
                     {showWaterMetrics
                       ? `+${formatWaterLiters(turn.total_tokens, true)}`
                       : `+${turn.total_tokens.toLocaleString()} tok`}
