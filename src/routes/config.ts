@@ -89,7 +89,11 @@ export const getAgyVersion = async (): Promise<string | null> => {
     });
     child.on('error', () => finish(null));
     setTimeout(() => {
-      try { child.kill(); } catch {}
+      try {
+        if (!child.killed) child.kill();
+      } catch (err) {
+        console.debug('[KrakenBridge] Processo agy --version já encerrado:', (err as Error)?.message || err);
+      }
       finish(null);
     }, 2000);
   });
@@ -117,7 +121,9 @@ const readDiskModelsCache = async (expectedVersion: string | null): Promise<Mode
       }
       return parsed.models;
     }
-  } catch {}
+  } catch (err) {
+    console.debug('[KrakenBridge] Sem cache de modelos em disco:', (err as Error)?.message || err);
+  }
   return null;
 };
 
@@ -157,14 +163,23 @@ const fetchAgyModelsFromCli = async (agyVersion: string | null): Promise<ModelIt
                 models: list
               };
               await fs.writeFile(MODELS_CACHE_FILE, JSON.stringify(payload, null, 2), 'utf8');
-            } catch {}
+            } catch (err) {
+              console.warn('[KrakenBridge] Falha ao gravar cache de modelos em disco:', (err as Error)?.message || err);
+            }
             return finish(list);
           }
         }
         finish([]);
       });
       child.on('error', () => finish([]));
-      setTimeout(() => { try { child.kill(); } catch {} finish([]); }, 4000);
+      setTimeout(() => {
+        try {
+          if (!child.killed) child.kill();
+        } catch (err) {
+          console.debug('[KrakenBridge] Processo agy models já encerrado:', (err as Error)?.message || err);
+        }
+        finish([]);
+      }, 4000);
     });
 
     if (cliModels.length > 0) {
@@ -186,7 +201,7 @@ const fetchAgyModelsFromCli = async (agyVersion: string | null): Promise<ModelIt
   }
 };
 
-export async function getLivingAgyModels(): Promise<ModelItem[]> {
+export const getLivingAgyModels = async (): Promise<ModelItem[]> => {
   const now = Date.now();
   const agyVersion = await getAgyVersion();
 
