@@ -10,6 +10,7 @@ import type {
   MultiAccountQuotaOverview
 } from '../../types';
 import { api } from '../../services/api';
+import { DEFAULT_AGY_MODEL, DEFAULT_MODEL_OPTIONS } from '../../constants/models';
 import {
   formatImageBytes,
   resolveImageUrl,
@@ -188,23 +189,27 @@ function getCommandIcon(cmd: string) {
 
 // Formata IDs de modelo em títulos legíveis elegantes
 function formatModelName(modelId?: string): string {
-  if (!modelId) return 'Gemini 3.8 Flash High';
+  if (!modelId) return 'Gemini 4 Hydrogen High';
   
   const map: Record<string, string> = {
-    'gemini-3.8-flash-high': 'Gemini 3.8 Flash High',
-    'gemini-3.8-flash-medium': 'Gemini 3.8 Flash Medium',
-    'gemini-3.8-flash-low': 'Gemini 3.8 Flash Low',
-    'gemini-3.7-flash-high': 'Gemini 3.7 Flash High',
-    'gemini-3.7-flash-medium': 'Gemini 3.7 Flash Medium',
-    'gemini-3.7-flash-low': 'Gemini 3.7 Flash Low',
-    'gemini-3.6-flash-high': 'Gemini 3.6 Flash High',
-    'gemini-3.1-pro-high': 'Gemini 3.1 Pro High',
-    'gemini-3.1-pro-low': 'Gemini 3.1 Pro Low',
+    'gemini-4-hydrogen-high': 'Gemini 4 Hydrogen High',
+    'gemini-4-hydrogen-xhigh': 'Gemini 4 Hydrogen XHigh',
+    'gemini-4-hydrogen-medium': 'Gemini 4 Hydrogen Medium',
+    'gemini-4-hydrogen-low': 'Gemini 4 Hydrogen Low',
+    'gemini-4-neon-high': 'Gemini 4 Neon High',
+    'gemini-4-neon-xhigh': 'Gemini 4 Neon XHigh',
+    'gemini-4-neon-medium': 'Gemini 4 Neon Medium',
+    'gemini-4-neon-low': 'Gemini 4 Neon Low',
+    'gemini-4-carbon-high': 'Gemini 4 Carbon High',
+    'gemini-4-carbon-medium': 'Gemini 4 Carbon Medium',
+    'gemini-4-carbon-low': 'Gemini 4 Carbon Low',
+    'gemini-pro-orchestrator': 'Gemini Pro Orchestrator',
+    'gemini-pro-orchestrator-neon': 'Gemini Pro Orchestrator Neon',
+    'gemini-pro-orchestrator-argon': 'Gemini Pro Orchestrator Argon',
     'claude-opus-5-5-high': 'Claude Opus 5.5 High',
     'claude-opus-5-5-medium': 'Claude Opus 5.5 Medium',
     'claude-sonnet-5-5-high': 'Claude Sonnet 5.5 High',
-    'claude-sonnet-5-5-medium': 'Claude Sonnet 5.5 Medium',
-    'gpt-oss-120b-medium': 'GPT-OSS 120B Medium'
+    'claude-sonnet-5-5-medium': 'Claude Sonnet 5.5 Medium'
   };
 
   if (map[modelId]) return map[modelId];
@@ -265,7 +270,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   isOnline = true,
   isDraining = false,
   evolutionStatus = null,
-  currentModel = 'gemini-3.8-flash-high',
+  currentModel = DEFAULT_AGY_MODEL,
   currentAgent = 'antigravity',
   availableModels = [],
   onModelChange,
@@ -711,26 +716,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   };
 
   // Lista padronizada de modelos com indicação de motor
-  const defaultModels: ModelOption[] = [
-    // Google Antigravity (AGY)
-    { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', agent: 'antigravity' },
-    { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen Medium', agent: 'antigravity' },
-    { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen Low', agent: 'antigravity' },
-    { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)', agent: 'antigravity' },
-    { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash High', agent: 'antigravity' },
-    { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash Medium', agent: 'antigravity' },
-    { id: 'gemini-3.7-flash-high', name: 'Gemini 3.7 Flash High', agent: 'antigravity' },
-    { id: 'gemini-3.1-pro-high', name: 'Gemini 3.1 Pro High', agent: 'antigravity' },
-    { id: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 High', agent: 'antigravity' },
-    { id: 'claude-sonnet-5-5-high', name: 'Claude Sonnet 5.5 High', agent: 'antigravity' },
-    { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B Medium', agent: 'antigravity' },
-    // Claude Code CLI
-    { id: 'claude-3-7-sonnet-20250219', name: 'Claude 3.7 Sonnet', agent: 'claude' },
-    { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', agent: 'claude' },
-    { id: 'claude-opus-5-5', name: 'Claude Opus 5.5 (CLI)', agent: 'claude' },
-    { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5 (CLI)', agent: 'claude' },
-    { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', agent: 'claude' }
-  ];
+  const defaultModels: ModelOption[] = DEFAULT_MODEL_OPTIONS;
 
   const modelsList: ModelOption[] = availableModels.length > 0
     ? availableModels.map(m => {

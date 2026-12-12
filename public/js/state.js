@@ -5,7 +5,7 @@ class StateStore {
     this.state = {
       viewMode: 'agent', // 'agent' | 'ide'
       currentAgent: localStorage.getItem('kraken_agent') || 'antigravity',
-      currentModel: localStorage.getItem('kraken_model') || 'gemini-3.8-flash-high',
+      currentModel: localStorage.getItem('kraken_model') || 'gemini-4-hydrogen-high',
       currentEffort: localStorage.getItem('kraken_effort') || 'high',
       currentMode: localStorage.getItem('kraken_mode') || 'default',
       currentSubproject: localStorage.getItem('kraken_subproject') || '',

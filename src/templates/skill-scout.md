@@ -20,7 +20,7 @@ O Skill Scout opera via hook `PreInvocation` antes de cada resposta do modelo pr
 
 ### 2. Estágio 2: Roteador Semântico com Gemini Flash Low
 - Acionado apenas quando o usuário se comunica por linguagem natural coloquial, comandos vagos ou transcrição de voz com ruídos/erros fonéticos (ex: *"pio"* = Product Owner, *"ixos"* = issues, *"esqui"* = skill, *"mergem"* = git merge).
-- Executa o modelo ultraleve e econômico `gemini-3.8-flash-low` em um sandbox isolado (`/tmp/kraken-scout-home`) sem carregar servidores MCP pesados e com trava contra recursão (`SKILL_SCOUT_INTERNAL=1`).
+- Executa o modelo ultraleve e econômico `gemini-4-neon-low` em um sandbox isolado (`/tmp/kraken-scout-home`) sem carregar servidores MCP pesados e com trava contra recursão (`SKILL_SCOUT_INTERNAL=1`).
 - Mapeia a intenção semântica para 1 ou 2 termos de busca precisos para consulta no catálogo aberto.
 
 ### 3. Busca e Download Instantâneo no skills.sh (~1s)

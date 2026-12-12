@@ -35,11 +35,11 @@ export const defaultMockData = {
   ],
   models: {
     antigravity: [
-      { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' },
-      { id: 'gemini-3.1-pro-high', name: 'Gemini 3.1 Pro (High)' },
+      { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)' },
+      { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
       { id: 'claude-sonnet-5-5-high', name: 'Claude Sonnet 5.5 (High)' },
     ],
-    models: ['gemini-3.8-flash-high', 'gemini-3.1-pro-high', 'claude-sonnet-5-5-high'],
+    models: ['gemini-4-hydrogen-high', 'gemini-4-neon-high', 'claude-sonnet-5-5-high'],
   },
   mcpServers: [
     {
@@ -74,7 +74,7 @@ export const defaultMockData = {
       title: 'Sessão de Demonstração E2E',
       timestamp: Date.now() - 3600000,
       agent: 'antigravity',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       status: 'idle',
       tags: ['e2e', 'playwright', 'visual-test'],
       messages: [
@@ -90,7 +90,7 @@ export const defaultMockData = {
           text: 'Testes configurados e prontos! A suíte cobre todos os modais, fluxos do chat e snapshots visuais sem erros de React Hooks.',
           timestamp: new Date().toISOString(),
           agent: 'antigravity',
-          model: 'gemini-3.8-flash-high',
+          model: 'gemini-4-hydrogen-high',
           thinking: '1. Inspecionar modais (AuthModal, McpModal, PinModal, OptionsBar).\n2. Validar ciclo de vida e renderização.\n3. Comparar snapshots visuais.',
           toolCalls: [
             {
@@ -127,7 +127,7 @@ export const defaultMockData = {
           text: 'Aqui está a arquitetura do sistema:\n\n```mermaid\ngraph TD\n  Client[Cliente Web] -->|HTTP / WebSocket| Server[Servidor Kraken]\n  Server --> Docker[Docker Daemon / ZimaOS]\n```',
           timestamp: new Date().toISOString(),
           agent: 'antigravity',
-          model: 'gemini-3.8-flash-high',
+          model: 'gemini-4-hydrogen-high',
         },
       ],
     },
@@ -315,7 +315,7 @@ export async function setupMockApi(page: Page, options: MockOptions = {}) {
         title: 'Nova Conversa',
         timestamp: Date.now(),
         agent: 'antigravity',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         status: 'idle',
         tags: [],
         messages: [],

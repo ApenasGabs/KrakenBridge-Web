@@ -4,6 +4,7 @@ import path from 'path';
 import { execSync } from 'child_process';
 import type { ChatMessage, ToolCall } from '../types/chat.js';
 import type { ConversationSession } from '../types/session.js';
+import { DEFAULT_AGY_HIGH_MODEL } from '../config/models.js';
 
 const DB_PATH = '/root/.gemini/antigravity-cli/conversation_summaries.db';
 const BRAIN_DIR = '/root/.gemini/antigravity-cli/brain';
@@ -150,7 +151,7 @@ async function runSync() {
       agyConvId: convId,
       title: sum.title || sum.preview || 'Conversa Antigravity',
       agent: 'antigravity',
-      model: 'gemini-3.8-flash-high',
+      model: DEFAULT_AGY_HIGH_MODEL,
       effort: 'high',
       mode: 'default',
       subproject: subproject,

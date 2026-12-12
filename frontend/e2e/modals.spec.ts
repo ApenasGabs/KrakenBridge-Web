@@ -138,8 +138,8 @@ test.describe('E2E: Modais do KrakenBridge-Web', () => {
 
     // Altera o modelo
     const modelSelect = page.getByTestId('options-model-select');
-    await modelSelect.selectOption('gemini-3.1-pro-high');
-    await expect(modelSelect).toHaveValue('gemini-3.1-pro-high');
+    await modelSelect.selectOption('gemini-4-neon-high');
+    await expect(modelSelect).toHaveValue('gemini-4-neon-high');
 
     // Altera o esforço de raciocínio
     const effortSelect = page.getByTestId('options-effort-select');

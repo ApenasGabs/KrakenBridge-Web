@@ -5,6 +5,7 @@ import fs from 'fs/promises';
 import { historyService } from './historyService.js';
 import { randomUUID } from 'crypto';
 import { paperclipDelegationService } from './paperclipDelegationService.js';
+import { DEFAULT_AGY_HIGH_MODEL } from '../config/models.js';
 
 const execAsync = promisify(exec);
 
@@ -956,7 +957,7 @@ class GithubProjectService {
       id: newId,
       title: `Revisão PR #${prNumber}: ${prTitle.slice(0, 32)}`,
       agent: 'antigravity',
-      model: 'gemini-3.8-flash-high',
+      model: DEFAULT_AGY_HIGH_MODEL,
       effort: 'high',
       mode: 'default',
       subproject,
@@ -1001,7 +1002,7 @@ class GithubProjectService {
       id: newId,
       title: `${mode === 'refine' ? 'Refinar' : 'Reavaliar'} Issue #${issueNumber}: ${title.slice(0, 32)}`,
       agent: 'antigravity',
-      model: 'gemini-3.8-flash-high',
+      model: DEFAULT_AGY_HIGH_MODEL,
       effort: 'high',
       mode: 'default',
       subproject,

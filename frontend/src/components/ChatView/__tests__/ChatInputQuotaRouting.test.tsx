@@ -48,7 +48,7 @@ describe('ChatInput - Smart Quota Routing & Model Selection UI (Issue #112)', ()
       geminiArgon: null
     },
     modelQuotaMap: {
-      'gemini-3.8-flash-high': {
+      'gemini-4-hydrogen-high': {
         family: 'gemini',
         currentAccountRemaining: 50,
         bestPoolRemaining: 80,
@@ -89,7 +89,7 @@ describe('ChatInput - Smart Quota Routing & Model Selection UI (Issue #112)', ()
         onSubmit={vi.fn()}
         onStop={vi.fn()}
         isLoading={false}
-        currentModel="gemini-3.8-flash-high"
+        currentModel="gemini-4-hydrogen-high"
       />
     );
 
@@ -109,7 +109,7 @@ describe('ChatInput - Smart Quota Routing & Model Selection UI (Issue #112)', ()
 
     // Badges de cota nos modelos
     await waitFor(() => {
-      const geminiBadge = screen.getByTestId('model-quota-badge-gemini-3.8-flash-high');
+      const geminiBadge = screen.getByTestId('model-quota-badge-gemini-4-hydrogen-high');
       expect(geminiBadge).toHaveTextContent('80%'); // pool tem 80%
 
       const claudeBadge = screen.getByTestId('model-quota-badge-claude-opus-5-5-high');
@@ -140,7 +140,7 @@ describe('ChatInput - Smart Quota Routing & Model Selection UI (Issue #112)', ()
         onSubmit={vi.fn()}
         onStop={vi.fn()}
         isLoading={false}
-        currentModel="gemini-3.8-flash-high"
+        currentModel="gemini-4-hydrogen-high"
         onModelChange={onModelChangeMock}
       />
     );
@@ -171,7 +171,7 @@ describe('ChatInput - Smart Quota Routing & Model Selection UI (Issue #112)', ()
         onSubmit={vi.fn()}
         onStop={vi.fn()}
         isLoading={false}
-        currentModel="gemini-3.8-flash-high"
+        currentModel="gemini-4-hydrogen-high"
         currentAgent="antigravity"
         onModelChange={onModelChangeMock}
       />
@@ -189,7 +189,7 @@ describe('ChatInput - Smart Quota Routing & Model Selection UI (Issue #112)', ()
     expect(screen.getByText('Claude Code CLI')).toBeInTheDocument();
 
     // Tags de motor
-    expect(screen.getByTestId('model-engine-tag-gemini-3.8-flash-high')).toHaveTextContent('AGY');
+    expect(screen.getByTestId('model-engine-tag-gemini-4-hydrogen-high')).toHaveTextContent('AGY');
     expect(screen.getByTestId('model-engine-tag-claude-3-7-sonnet-20250219')).toHaveTextContent('Claude');
 
     // Clica no Claude 3.7 Sonnet (Claude Code CLI)

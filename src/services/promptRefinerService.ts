@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { loadDotEnvFiles } from '../utils/envLoader.js';
+import { DEFAULT_AGY_FAST_MODEL } from '../config/models.js';
 
 export type RefineProvider = 'groq' | 'aistudio' | 'agy';
 
@@ -59,7 +60,7 @@ export class RefineProvidersExhaustedError extends Error {
 
 export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
 export const DEFAULT_AISTUDIO_MODEL = 'gemini-2.5-flash';
-export const DEFAULT_AGY_MODEL = 'gemini-3.8-flash-low';
+export const DEFAULT_AGY_MODEL = DEFAULT_AGY_FAST_MODEL;
 
 const MIN_DRAFT_CHARS = 5;
 const MAX_DRAFT_CHARS = 8000;

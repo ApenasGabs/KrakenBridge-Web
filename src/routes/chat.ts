@@ -26,6 +26,8 @@ import {
   RefineProvidersExhaustedError
 } from '../services/promptRefinerService.js';
 import { extractAgentFailureReason } from '../utils/agentFailureReason.js';
+import { DEFAULT_AGY_HIGH_MODEL, resolveAgyModelFallback } from '../config/models.js';
+import { getLivingAgyModels } from './config.js';
 import {
   sanitizeChatAttachments,
   buildPromptWithAttachments
@@ -91,9 +93,9 @@ export const AGENT_DRIVERS: Record<AgentType, AgentDriver> = {
         args.push('--dangerously-skip-permissions');
       }
 
-      // Validação dinâmica do modelo: aceita qualquer modelo oficial (Gemini 4 Argon, Gemini 3.8, Claude, GPT, etc.)
+      // Validação dinâmica do modelo: aceita qualquer modelo oficial (Gemini 4 Hydrogen/Neon/Carbon, Claude, etc.)
       const isSanitaryModel = typeof model === 'string' && /^[a-zA-Z0-9_.-]+$/.test(model.trim());
-      const safeModel = isSanitaryModel ? model.trim() : 'gemini-3.8-flash-high';
+      const safeModel = isSanitaryModel ? model.trim() : DEFAULT_AGY_HIGH_MODEL;
       args.push('--model', safeModel);
 
       // agy só aceita esforço válido (low, medium, high, xhigh, max)
@@ -536,6 +538,22 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     effectivePrompt = `${historyFallbackBlock}\n\n${promptWithAttachments}`;
   }
 
+  let effectiveModel = model || DEFAULT_AGY_HIGH_MODEL;
+  let modelFallbackNotice = '';
+  if (agent === 'antigravity') {
+    try {
+      const livingModels = await getLivingAgyModels();
+      const resolved = resolveAgyModelFallback(model, livingModels);
+      effectiveModel = resolved.model;
+      if (resolved.fallbackFrom) {
+        console.warn(`[KrakenBridge] Modelo "${resolved.fallbackFrom}" indisponível no agy; usando fallback "${effectiveModel}".`);
+        modelFallbackNotice = `> ⚠️ **Aviso de Modelo:** O modelo \`${resolved.fallbackFrom}\` não está mais disponível nesta versão do \`agy\`. Usando automaticamente \`${effectiveModel}\`.\n\n`;
+      }
+    } catch (err) {
+      console.warn('[KrakenBridge] Falha ao validar modelo no catálogo vivo do agy:', (err as Error)?.message || err);
+    }
+  }
+
   const driver = AGENT_DRIVERS[agent] || AGENT_DRIVERS.antigravity;
   const args = driver.buildArgs({
     prompt: effectivePrompt,
@@ -543,7 +561,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     agyConvId: effectiveAgyConvId,
     claudeSessionId,
     continueSession,
-    model,
+    model: effectiveModel,
     effort,
     mode,
     sandbox,
@@ -610,7 +628,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     res,
     startTime: executionStartTime,
     agent,
-    model: model || 'gemini-3.8-flash-high',
+    model: effectiveModel,
     conversationId,
     accumulatedText: '',
     thinkingText: '',
@@ -664,8 +682,12 @@ chatRouter.post('/', async (req: Request, res: Response) => {
   }, 15000);
   sessionEntry.pingInterval = pingInterval;
 
-  let accumulatedText = '';
+  let accumulatedText = modelFallbackNotice;
   let thinkingText = '';
+  if (modelFallbackNotice) {
+    sessionEntry.accumulatedText = accumulatedText;
+    safeWrite(`data: ${JSON.stringify({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: modelFallbackNotice } })}\n\n`);
+  }
   const toolCalls: ToolCall[] = [];
   let lastUsage: Record<string, any> | null = null;
   let saveTimeout: NodeJS.Timeout | null = null;
@@ -902,6 +924,9 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     if (match) {
       safeWrite(`data: ${JSON.stringify({ event: 'auth_required', authUrl: match[1], reqId })}\n\n`);
     }
+    if (/invalid model selection|model.*not found|unknown model|unsupported model|error:/i.test(text)) {
+      console.error(`[KrakenBridge][${agent} stderr] ${text.trim()}`);
+    }
     safeWrite(`data: ${JSON.stringify({ event: 'stderr', text })}\n\n`);
   });
 
@@ -960,15 +985,24 @@ chatRouter.post('/', async (req: Request, res: Response) => {
       }
     }
 
+    if (code !== 0 && code !== null) {
+      console.error(`[KrakenBridge] Processo ${agent} (model=${effectiveModel}, conv=${conversationId}) encerrou com código ${code}. Stderr: ${stderrLines.join(' | ') || '(vazio)'}`);
+    }
+
     // Se nenhum texto foi gerado, ou houve falha/interrupção, define o motivo real detalhado
-    if (!accumulatedText || accumulatedText.trim() === '') {
+    let failureDelta = '';
+    if (!accumulatedText || accumulatedText.trim() === '' || (modelFallbackNotice && accumulatedText.trim() === modelFallbackNotice.trim())) {
       if (thinkingText && thinkingText.trim()) {
-        accumulatedText = thinkingText;
-      } else if (code !== 0 && code !== null || stopReason) {
-        accumulatedText = extractAgentFailureReason(code, stderrLines, stopReason);
+        failureDelta = thinkingText;
+        accumulatedText += thinkingText;
+      } else if ((code !== 0 && code !== null) || stopReason) {
+        failureDelta = extractAgentFailureReason(code, stderrLines, stopReason);
+        accumulatedText += failureDelta;
       }
-    } else if (stopReason) {
-      accumulatedText += `\n\n*(${extractAgentFailureReason(code, stderrLines, stopReason)})*`;
+    } else if (stopReason || (code !== 0 && code !== null)) {
+      const reasonText = extractAgentFailureReason(code, stderrLines, stopReason);
+      failureDelta = `\n\n*(${reasonText})*`;
+      accumulatedText += failureDelta;
     }
 
     // Salvar estado final do assistente no histórico
@@ -978,7 +1012,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
         content: accumulatedText,
         thinking: thinkingText,
         agent,
-        model,
+        model: effectiveModel,
         toolCalls,
         tokens: lastUsage || undefined
       });
@@ -990,7 +1024,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     if (lastUsage) {
       try {
         await quotaService.recordUsage({
-          model: model || 'gemini-3.8-flash-high',
+          model: effectiveModel,
           agent: agent || 'antigravity',
           subproject: activeSubproject || 'Geral',
           conversationId,
@@ -1041,8 +1075,8 @@ chatRouter.post('/', async (req: Request, res: Response) => {
       accumulatedText ? accumulatedText.slice(0, 150) : undefined
     );
 
-    if ((code !== 0 && code !== null) || stopReason) {
-      safeWrite(`data: ${JSON.stringify({ event: 'agent_response', text_delta: accumulatedText })}\n\n`);
+    if (((code !== 0 && code !== null) || stopReason) && failureDelta) {
+      safeWrite(`data: ${JSON.stringify({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: failureDelta } })}\n\n`);
     }
 
     if (agent === 'claude') {

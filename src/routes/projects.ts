@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { githubProjectService } from '../services/githubProjectService.js';
 import { historyService } from '../services/historyService.js';
 import { randomUUID } from 'crypto';
+import { DEFAULT_AGY_HIGH_MODEL } from '../config/models.js';
 
 export const projectsRouter = Router();
 
@@ -111,7 +112,7 @@ projectsRouter.post('/github/issues/resolve', async (req: Request, res: Response
       id: newId,
       title: `Issue #${issueNumber}: ${title.slice(0, 32)}`,
       agent: 'antigravity',
-      model: 'gemini-3.8-flash-high',
+      model: DEFAULT_AGY_HIGH_MODEL,
       effort: 'high',
       mode: 'default',
       subproject: cleanSubproject,

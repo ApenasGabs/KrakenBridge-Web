@@ -3,15 +3,19 @@ import path from 'path';
 import fs from 'fs/promises';
 import { spawn } from 'child_process';
 import type { ModelsMap, ModelItem } from '../types/config.js';
+import { BOOTSTRAP_AGY_MODELS } from '../config/models.js';
 
 export const configRouter = Router();
 
 const WORKSPACE_DIR = process.env.WORKSPACE_DIR || '/workspace';
 const CODE_SERVER_PORT = process.env.CODE_SERVER_PORT || '8089';
 
-// Cache em memória para lista de modelos disponíveis
+// Cache em memória para lista de modelos disponíveis e versão do agy
 let cachedModels: ModelsMap | null = null;
+let cachedAgyVersion: string | null = null;
 let lastModelsCheck = 0;
+let lastVersionCheck = 0;
+let inflightAgyFetch: Promise<ModelItem[]> | null = null;
 
 // Configuração geral
 configRouter.get('/', (_req: Request, res: Response) => {
@@ -56,98 +60,183 @@ configRouter.get('/projects', async (_req: Request, res: Response) => {
 const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
 const MODELS_CACHE_FILE = path.join(DATA_DIR, 'models_cache.json');
 
-export async function getLivingAgyModels(): Promise<ModelItem[]> {
-  if (cachedModels?.antigravity && cachedModels.antigravity.length > 0) {
-    return cachedModels.antigravity;
+interface ModelsDiskCache {
+  agyVersion?: string | null;
+  updatedAt?: string;
+  models: ModelItem[];
+}
+
+export const getAgyVersion = async (): Promise<string | null> => {
+  const now = Date.now();
+  if (cachedAgyVersion && now - lastVersionCheck < 60000) {
+    return cachedAgyVersion;
   }
+
+  const version = await new Promise<string | null>((resolve) => {
+    let settled = false;
+    const finish = (val: string | null) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
+    const child = spawn('agy', ['--version'], { env: { ...process.env, HOME: '/root' } });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d.toString(); });
+    child.on('close', (code) => {
+      const cleaned = out.trim().split('\n')[0]?.trim() || '';
+      finish(code === 0 && cleaned ? cleaned : null);
+    });
+    child.on('error', () => finish(null));
+    setTimeout(() => {
+      try {
+        if (!child.killed) child.kill();
+      } catch (err) {
+        console.debug('[KrakenBridge] Processo agy --version já encerrado:', (err as Error)?.message || err);
+      }
+      finish(null);
+    }, 2000);
+  });
+
+  if (version) {
+    cachedAgyVersion = version;
+    lastVersionCheck = now;
+  }
+  return version;
+};
+
+const readDiskModelsCache = async (expectedVersion: string | null): Promise<ModelItem[] | null> => {
   try {
     const raw = await fs.readFile(MODELS_CACHE_FILE, 'utf8');
-    const parsed = JSON.parse(raw) as ModelItem[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+    const parsed = JSON.parse(raw) as ModelsDiskCache | ModelItem[];
+    if (Array.isArray(parsed)) {
+      // Formato legado sem agyVersion: invalida se soubermos a versão atual do agy
+      if (expectedVersion) return null;
+      return parsed.length > 0 ? parsed : null;
     }
-  } catch {}
-  return [
-    { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)' },
-    { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)' },
-    { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
-    { id: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)' },
-    { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' }
-  ];
+    if (parsed && Array.isArray(parsed.models) && parsed.models.length > 0) {
+      if (expectedVersion && parsed.agyVersion !== expectedVersion) {
+        console.log(`[KrakenBridge] Cache de modelos invalidado: agy mudou de "${parsed.agyVersion || 'desconhecida'}" para "${expectedVersion}".`);
+        return null;
+      }
+      return parsed.models;
+    }
+  } catch (err) {
+    console.debug('[KrakenBridge] Sem cache de modelos em disco:', (err as Error)?.message || err);
+  }
+  return null;
+};
+
+const fetchAgyModelsFromCli = async (agyVersion: string | null): Promise<ModelItem[]> => {
+  if (inflightAgyFetch) return inflightAgyFetch;
+
+  inflightAgyFetch = (async () => {
+    const cliModels = await new Promise<ModelItem[]>((resolve) => {
+      let settled = false;
+      const finish = (val: ModelItem[]) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+
+      const child = spawn('agy', ['models'], { env: { ...process.env, HOME: '/root' } });
+      let output = '';
+      child.stdout.on('data', (d) => { output += d.toString(); });
+      child.stderr.on('data', (d) => { output += d.toString(); });
+      child.on('close', async (code) => {
+        if (code === 0 && !output.includes('Please sign in')) {
+          const lines = output.split('\n');
+          const list: ModelItem[] = [];
+          for (const line of lines) {
+            const parts = line.split('\t');
+            if (parts.length >= 2 && parts[0].trim()) {
+              list.push({ id: parts[0].trim(), name: parts[1].trim(), agent: 'antigravity' });
+            }
+          }
+          if (list.length > 0) {
+            try {
+              await fs.mkdir(DATA_DIR, { recursive: true });
+              const payload: ModelsDiskCache = {
+                agyVersion,
+                updatedAt: new Date().toISOString(),
+                models: list
+              };
+              await fs.writeFile(MODELS_CACHE_FILE, JSON.stringify(payload, null, 2), 'utf8');
+            } catch (err) {
+              console.warn('[KrakenBridge] Falha ao gravar cache de modelos em disco:', (err as Error)?.message || err);
+            }
+            return finish(list);
+          }
+        }
+        finish([]);
+      });
+      child.on('error', () => finish([]));
+      setTimeout(() => {
+        try {
+          if (!child.killed) child.kill();
+        } catch (err) {
+          console.debug('[KrakenBridge] Processo agy models já encerrado:', (err as Error)?.message || err);
+        }
+        finish([]);
+      }, 4000);
+    });
+
+    if (cliModels.length > 0) {
+      return cliModels;
+    }
+
+    const diskModels = await readDiskModelsCache(agyVersion);
+    if (diskModels && diskModels.length > 0) {
+      return diskModels;
+    }
+
+    return BOOTSTRAP_AGY_MODELS;
+  })();
+
+  try {
+    return await inflightAgyFetch;
+  } finally {
+    inflightAgyFetch = null;
+  }
+};
+
+export const getLivingAgyModels = async (): Promise<ModelItem[]> => {
+  const now = Date.now();
+  const agyVersion = await getAgyVersion();
+
+  if (
+    cachedModels?.antigravity &&
+    cachedModels.antigravity.length > 0 &&
+    now - lastModelsCheck < 60000 &&
+    (!agyVersion || cachedAgyVersion === agyVersion)
+  ) {
+    return cachedModels.antigravity;
+  }
+
+  const diskModels = await readDiskModelsCache(agyVersion);
+  if (diskModels && diskModels.length > 0) {
+    return diskModels;
+  }
+
+  return fetchAgyModelsFromCli(agyVersion);
 }
 
 // Listagem dinâmica de modelos suportados por cada agente
 configRouter.get('/models', async (_req: Request, res: Response) => {
   const now = Date.now();
-  // Se o cache tiver menos de 60 segundos, retorna direto
-  if (cachedModels && now - lastModelsCheck < 60000) {
+  const agyVersion = await getAgyVersion();
+
+  // Se o cache tiver menos de 60 segundos e a versão do agy não mudou, retorna direto
+  if (
+    cachedModels &&
+    now - lastModelsCheck < 60000 &&
+    (!agyVersion || cachedAgyVersion === agyVersion)
+  ) {
     return res.json(cachedModels);
   }
 
-  // Tenta consultar modelos nativos via agy models
-  const agyModels = await new Promise<ModelItem[]>((resolve) => {
-    const child = spawn('agy', ['models'], { env: { ...process.env, HOME: '/root' } });
-    let output = '';
-    child.stdout.on('data', (d) => output += d.toString());
-    child.stderr.on('data', (d) => output += d.toString());
-    child.on('close', async (code) => {
-      if (code === 0 && !output.includes('Please sign in')) {
-        const lines = output.split('\n');
-        const list: ModelItem[] = [];
-        for (const line of lines) {
-          const parts = line.split('\t');
-          if (parts.length >= 2 && parts[0].trim()) {
-            list.push({ id: parts[0].trim(), name: parts[1].trim(), agent: 'antigravity' });
-          }
-        }
-        if (list.length > 0) {
-          try {
-            await fs.mkdir(DATA_DIR, { recursive: true });
-            await fs.writeFile(MODELS_CACHE_FILE, JSON.stringify(list, null, 2), 'utf8');
-          } catch {}
-          return resolve(list);
-        }
-      }
-
-      // Living fallback: ler última resposta salva em disco antes de recorrer ao bootstrap
-      try {
-        const cachedDisk = JSON.parse(await fs.readFile(MODELS_CACHE_FILE, 'utf8')) as ModelItem[];
-        if (Array.isArray(cachedDisk) && cachedDisk.length > 0) {
-          return resolve(cachedDisk);
-        }
-      } catch {}
-
-      // Modelos bootstrap mínimos caso primeira execução e offline
-      resolve([
-        { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', agent: 'antigravity' },
-        { id: 'gemini-4-hydrogen-xhigh', name: 'Gemini 4 Hydrogen (XHigh)', agent: 'antigravity' },
-        { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)', agent: 'antigravity' },
-        { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)', agent: 'antigravity' },
-        { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)', agent: 'antigravity' },
-        { id: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)', agent: 'antigravity' },
-        { id: 'gemini-4-argon-low', name: 'Gemini 4 Argon (Low)', agent: 'antigravity' },
-        { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', agent: 'antigravity' },
-        { id: 'gemini-3.7-flash-high', name: 'Gemini 3.7 Flash (High)', agent: 'antigravity' },
-        { id: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 (High)', agent: 'antigravity' },
-        { id: 'claude-sonnet-5-5-high', name: 'Claude Sonnet 5.5 (High)', agent: 'antigravity' },
-        { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)', agent: 'antigravity' }
-      ]);
-    });
-    child.on('error', async () => {
-      try {
-        const cachedDisk = JSON.parse(await fs.readFile(MODELS_CACHE_FILE, 'utf8')) as ModelItem[];
-        if (Array.isArray(cachedDisk) && cachedDisk.length > 0) {
-          return resolve(cachedDisk);
-        }
-      } catch {}
-      resolve([
-        { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', agent: 'antigravity' },
-        { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)', agent: 'antigravity' },
-        { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', agent: 'antigravity' }
-      ]);
-    });
-    setTimeout(() => { try { child.kill(); } catch (e) {}; resolve([]); }, 4000);
-  });
+  const agyModels = await fetchAgyModelsFromCli(agyVersion);
 
   cachedModels = {
     antigravity: agyModels.map(m => ({ ...m, agent: 'antigravity' })),

@@ -16,6 +16,7 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { useViewport } from '../../hooks/useViewport';
+import { DEFAULT_MODEL_OPTIONS } from '../../constants/models';
 
 interface OptionsBarProps {
   options: ChatOptions;
@@ -46,22 +47,7 @@ export const OptionsBar: React.FC<OptionsBarProps> = ({
     return lower.startsWith('claude-3-') || lower.includes('sonnet-2025') || lower.includes('sonnet-2024') || lower.includes('opus-2024');
   };
 
-  const defaultModels: ModelOption[] = [
-    // Google Antigravity (AGY)
-    { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', agent: 'antigravity' },
-    { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)', agent: 'antigravity' },
-    { id: 'gemini-3.7-flash-high', name: 'Gemini 3.7 Flash (High)', agent: 'antigravity' },
-    { id: 'gemini-3.1-pro-high', name: 'Gemini 3.1 Pro (High)', agent: 'antigravity' },
-    { id: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 High', agent: 'antigravity' },
-    { id: 'claude-sonnet-5-5-high', name: 'Claude Sonnet 5.5 High', agent: 'antigravity' },
-    { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B Medium', agent: 'antigravity' },
-    // Claude Code CLI
-    { id: 'claude-3-7-sonnet-20250219', name: 'Claude 3.7 Sonnet', agent: 'claude' },
-    { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', agent: 'claude' },
-    { id: 'claude-opus-5-5', name: 'Claude Opus 5.5 (CLI)', agent: 'claude' },
-    { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5 (CLI)', agent: 'claude' },
-    { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', agent: 'claude' }
-  ];
+  const defaultModels: ModelOption[] = DEFAULT_MODEL_OPTIONS;
 
   const modelsList: ModelOption[] = availableModels.length > 0
     ? availableModels.map(m => {
