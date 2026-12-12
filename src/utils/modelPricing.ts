@@ -54,6 +54,18 @@ export const MODEL_PRICING_CATALOG: Record<string, ModelTokenPricing> = {
     cachedInputPerMillion: 0.075,
     outputPerMillion: 7.5
   },
+  'gemini-4-carbon': {
+    provider: 'google',
+    inputPerMillion: 1.0,
+    cachedInputPerMillion: 0.05,
+    outputPerMillion: 5.0
+  },
+  'gemini-pro-orchestrator': {
+    provider: 'google',
+    inputPerMillion: 2.5,
+    cachedInputPerMillion: 0.125,
+    outputPerMillion: 12.5
+  },
   'gemini-3.8-flash': {
     provider: 'google',
     inputPerMillion: 0.75,

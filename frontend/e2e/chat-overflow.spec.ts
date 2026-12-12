@@ -39,7 +39,7 @@ const longConversation = {
       id: 'a1',
       role: 'assistant',
       agent: 'antigravity',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       timestamp: new Date().toISOString(),
       text: `Segue o código:\n\n\`\`\`ts\n${LONG_CODE}\n\`\`\`\n\n${WIDE_TABLE}\n\nLink: ${LONG_URL}\n\n` +
         Array.from({ length: 30 }, (_, i) => `Parágrafo ${i} para forçar scroll vertical.`).join('\n\n'),

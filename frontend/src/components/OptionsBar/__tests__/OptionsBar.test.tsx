@@ -5,7 +5,7 @@ import type { ChatOptions } from '../../../types';
 
 describe('OptionsBar Component - Engine & Model Separation (Issue #170)', () => {
   const defaultOptions: ChatOptions = {
-    model: 'gemini-3.8-flash-high',
+    model: 'gemini-4-hydrogen-high',
     agent: 'antigravity',
     effort: 'default',
     mode: 'default',
@@ -43,7 +43,7 @@ describe('OptionsBar Component - Engine & Model Separation (Issue #170)', () => 
     // Seletor de modelo com optgroups
     const modelSelect = screen.getByTestId('options-model-select');
     expect(modelSelect).toBeInTheDocument();
-    expect(modelSelect).toHaveValue('gemini-3.8-flash-high');
+    expect(modelSelect).toHaveValue('gemini-4-hydrogen-high');
 
     const agyGroup = screen.getByRole('group', { name: '⚡ Google Antigravity (AGY)' });
     expect(agyGroup).toBeInTheDocument();

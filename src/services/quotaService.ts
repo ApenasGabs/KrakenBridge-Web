@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { execFile } from 'child_process';
 import util from 'util';
+import { DEFAULT_AGY_HIGH_MODEL, BOOTSTRAP_AGY_MODELS } from '../config/models.js';
 import type { 
   TokenUsageRecord, 
   QuotaGroup, 
@@ -391,7 +392,7 @@ class QuotaService {
    * Registra o consumo de um turno
    */
   async recordUsage({
-    model = 'gemini-3.8-flash-high',
+    model = DEFAULT_AGY_HIGH_MODEL,
     agent = 'antigravity',
     subproject = '',
     conversationId = null,
@@ -1407,22 +1408,9 @@ class QuotaService {
     };
 
     // Mapeamento dos modelos conhecidos para suas cotas
-    const knownModels = [
-      'gemini-4-hydrogen-high',
-      'gemini-4-hydrogen-xhigh',
-      'gemini-4-hydrogen-medium',
-      'gemini-4-hydrogen-low',
-      'gemini-3.8-flash-high',
-      'gemini-3.8-flash-medium',
-      'gemini-3.7-flash-high',
-      'gemini-3.1-pro-high',
-      'gemini-4-argon-high',
-      'gemini-4-argon-medium',
-      'claude-opus-5-5-high',
-      'claude-opus-5-5-medium',
-      'claude-sonnet-5-5-high',
-      'gpt-oss-120b-medium'
-    ];
+    const knownModels = BOOTSTRAP_AGY_MODELS.map((m) => m.id).concat([
+      'claude-opus-5-5-medium'
+    ]);
 
     const modelQuotaMap: MultiAccountQuotaOverview['modelQuotaMap'] = {};
     const activeProfile = agyProfiles.find(p => p.isActive) || agyProfiles[0];

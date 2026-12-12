@@ -32,7 +32,12 @@ export function extractAgentFailureReason(
     return '⏳ Limite de cota esgotado para o modelo selecionado. Aguarde o tempo de reset ou altere o modelo nas opções.';
   }
 
-  // 2. Falha de autenticação
+  // 2. Modelo inválido / removido
+  if (/invalid model selection|model.*not found|unknown model|unsupported model/i.test(stderrText)) {
+    return '❌ Modelo selecionado é inválido ou não está mais disponível nesta versão do agy. Selecione outro modelo nas opções e tente novamente.';
+  }
+
+  // 3. Falha de autenticação
   if (/User not authenticated|invalid_grant|token expired|OAuth/i.test(stderrText)) {
     return '🔒 Erro de autenticação da conta. Acesse as configurações para reautenticar o token.';
   }

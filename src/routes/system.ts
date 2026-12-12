@@ -4,6 +4,7 @@ import { evolutionService } from '../services/evolutionService.js';
 import { telemetryService } from '../services/telemetryService.js';
 import { historyService } from '../services/historyService.js';
 import { systemVersionService } from '../services/systemVersionService.js';
+import { DEFAULT_AGY_HIGH_MODEL } from '../config/models.js';
 
 export const systemRouter = Router();
 
@@ -87,7 +88,7 @@ systemRouter.post('/setup/start-chat', async (req: Request, res: Response) => {
       id: newId,
       title: '⚙️ Setup & Auto-Configuração',
       agent: 'antigravity',
-      model: 'gemini-3.8-flash-high',
+      model: DEFAULT_AGY_HIGH_MODEL,
       effort: 'high',
       mode: 'default',
       subproject: '',

@@ -16,6 +16,7 @@ import type {
   QuotaStats
 } from './types';
 import { api } from './services/api';
+import { DEFAULT_AGY_MODEL } from './constants/models';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { Header } from './components/Navbar/Header';
 import { BottomNav } from './components/Navbar/BottomNav';
@@ -139,7 +140,7 @@ export const App: React.FC = () => {
     const saved = localStorage.getItem('kraken_show_quota');
     return {
       agent: 'antigravity',
-      model: 'gemini-3.8-flash-high',
+      model: DEFAULT_AGY_MODEL,
       effort: 'default',
       mode: 'default',
       chatMode: 'agent',

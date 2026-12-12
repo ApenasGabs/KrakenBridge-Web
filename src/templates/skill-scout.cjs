@@ -3,7 +3,7 @@
  * Kraken Skill Scout - Dynamic Just-In-Time Skill Acquisition Hook (PreInvocation)
  * Two-stage Hybrid Architecture:
  * - Stage 1 (0ms / 0 quota): Instant dictionary match for explicit tech terms.
- * - Stage 2 (Flash Router): Semantic classification via gemini-3.8-flash-low in an isolated,
+ * - Stage 2 (Flash Router): Semantic classification via gemini-4-neon-low in an isolated,
  *   MCP-free sandbox (or REST API) to interpret natural language & voice-to-text typos without
  *   spending tokens or quota from the user's primary model (Claude Opus / Gemini 4 Argon).
  */
@@ -174,7 +174,7 @@ Output ONLY 1 to 2 English search terms to find relevant Agent Skills on skills.
 
   try {
     const raw = execSync(
-      `agy -p ${JSON.stringify(sysPrompt)} --model gemini-3.8-flash-low --effort low --disable-slash-commands`,
+      `agy -p ${JSON.stringify(sysPrompt)} --model gemini-4-neon-low --effort low --disable-slash-commands`,
       {
         cwd: SCOUT_HOME,
         env: { ...process.env, HOME: SCOUT_HOME, SKILL_SCOUT_INTERNAL: "1" },

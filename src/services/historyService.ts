@@ -7,6 +7,7 @@ import readline from 'readline';
 import type { ChatMessage, ToolCall } from '../types/chat.js';
 import type { ConversationSession, SessionListItem, UpdateSessionPayload } from '../types/session.js';
 import type { ProjectItem } from '../types/config.js';
+import { DEFAULT_AGY_HIGH_MODEL } from '../config/models.js';
 
 const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
 const SESSIONS_DIR = path.join(DATA_DIR, 'sessions');
@@ -201,7 +202,7 @@ async function syncAntigravityConversations(): Promise<void> {
         agyConvId: convId,
         title: sum.title || sum.preview || 'Conversa Antigravity',
         agent: 'antigravity',
-        model: 'gemini-3.8-flash-high',
+        model: DEFAULT_AGY_HIGH_MODEL,
         effort: 'high',
         mode: 'default',
         subproject,
@@ -701,7 +702,7 @@ export const historyService = {
         id,
         title: message.role === 'user' ? msgText.slice(0, 40) : 'Conversa',
         agent: 'antigravity',
-        model: 'gemini-3.8-flash-high',
+        model: DEFAULT_AGY_HIGH_MODEL,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         ...sessionMeta,
