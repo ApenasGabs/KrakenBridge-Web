@@ -5,6 +5,13 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.62.2](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.62.1...v1.62.2) (2026-12-12)
+
+### 🐛 Bug Fixes
+
+* **agy:** atualizar IDs de modelo Gemini e adicionar fallback resiliente (Refs [#262](https://github.com/ApenasGabs/KrakenBridge-Web/issues/262)) ([4f24fe4](https://github.com/ApenasGabs/KrakenBridge-Web/commit/4f24fe440dd107b9094d7b271cffa0b931190625))
+* **standards:** ajustar arrow function e blocos catch em config.ts (Refs [#262](https://github.com/ApenasGabs/KrakenBridge-Web/issues/262)) ([5e1fd4d](https://github.com/ApenasGabs/KrakenBridge-Web/commit/5e1fd4da48c68322630673cb9805193161b585df))
+
 ## [1.62.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.62.0...v1.62.1) (2026-12-10)
 
 ### 🐛 Bug Fixes
