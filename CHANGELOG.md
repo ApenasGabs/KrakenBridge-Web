@@ -5,6 +5,16 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.63.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.62.2...v1.63.0) (2026-12-16)
+
+### ✨ Features
+
+* **markdown:** resolver imagens relativas em .md no ArtifactDrawer ([#264](https://github.com/ApenasGabs/KrakenBridge-Web/issues/264)) ([dbefd04](https://github.com/ApenasGabs/KrakenBridge-Web/commit/dbefd04579f858db0cbc283c08869e39d8ee9d17))
+
+### ♻️ Refactoring
+
+* **markdown:** replace explicit any with ImgHTMLAttributes in ArtifactDrawer ([8923fcb](https://github.com/ApenasGabs/KrakenBridge-Web/commit/8923fcb3017225ac430737ea0361cba862024ae8))
+
 ## [1.62.2](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.62.1...v1.62.2) (2026-12-12)
 
 ### 🐛 Bug Fixes
