@@ -238,4 +238,61 @@ describe('ArtifactDrawer Component (Issue #50)', () => {
     });
     expect(screen.getByText('Histórico')).toBeInTheDocument();
   });
+
+  it('deve resolver imagens relativas (./, sem prefixo, ../) em Markdown contra o filePath do documento', async () => {
+    const docPath = 'docs/guide/README.md';
+    vi.mocked(api.getFileRaw).mockResolvedValue({
+      path: docPath,
+      filename: 'README.md',
+      extension: 'md',
+      size: 512,
+      isMarkdown: true,
+      content: [
+        '# Guia',
+        '',
+        '![tela](./assets/remote-desktop-dark.png)',
+        '![diagrama](assets/diagram.png)',
+        '![logo](../shared/logo.png)',
+        '![externa](https://example.com/banner.png)',
+        '![absoluta](/workspace/KrakenBridge-Web/public/icon.png)'
+      ].join('\n')
+    });
+
+    render(
+      <ArtifactDrawer
+        filePath={docPath}
+        subproject="KrakenBridge-Web"
+        onClose={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByAltText('tela')).toBeInTheDocument();
+    });
+
+    expect(screen.getByAltText('tela')).toHaveAttribute(
+      'src',
+      '/api/files/media?path=docs%2Fguide%2Fassets%2Fremote-desktop-dark.png&subproject=KrakenBridge-Web'
+    );
+    expect(screen.getByAltText('diagrama')).toHaveAttribute(
+      'src',
+      '/api/files/media?path=docs%2Fguide%2Fassets%2Fdiagram.png&subproject=KrakenBridge-Web'
+    );
+    expect(screen.getByAltText('logo')).toHaveAttribute(
+      'src',
+      '/api/files/media?path=docs%2Fshared%2Flogo.png&subproject=KrakenBridge-Web'
+    );
+    expect(screen.getByAltText('externa')).toHaveAttribute(
+      'src',
+      'https://example.com/banner.png'
+    );
+    expect(screen.getByAltText('absoluta')).toHaveAttribute(
+      'src',
+      '/api/files/media?path=%2Fworkspace%2FKrakenBridge-Web%2Fpublic%2Ficon.png&subproject=KrakenBridge-Web'
+    );
+
+    // Simula falha de carregamento e verifica fallback amigável
+    fireEvent.error(screen.getByAltText('tela'));
+    expect(screen.getByTestId('artifact-image-fallback')).toHaveTextContent('tela');
+  });
 });

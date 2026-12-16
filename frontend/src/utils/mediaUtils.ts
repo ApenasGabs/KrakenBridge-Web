@@ -33,7 +33,67 @@ export interface ResolveImageUrlOptions {
   subproject?: string;
   apiBase?: string;
   token?: string | null;
+  documentPath?: string | null;
+  baseDir?: string | null;
 }
+
+const stripUrlHashAndQuery = (value: string): string => {
+  const hashIdx = value.indexOf('#');
+  const withoutHash = hashIdx >= 0 ? value.slice(0, hashIdx) : value;
+  const queryIdx = withoutHash.indexOf('?');
+  return queryIdx >= 0 ? withoutHash.slice(0, queryIdx) : withoutHash;
+};
+
+const getDocumentDirname = (filePath: string): string => {
+  let clean = stripUrlHashAndQuery(filePath.trim()).replace(/\\/g, '/');
+  if (clean.startsWith('file://')) {
+    clean = clean.slice(7);
+  } else if (clean.startsWith('file:')) {
+    clean = clean.slice(5);
+  }
+  const lastSlash = clean.lastIndexOf('/');
+  if (lastSlash < 0) return '';
+  if (lastSlash === 0) return '/';
+  return clean.slice(0, lastSlash);
+};
+
+const resolveRelativeImagePath = (baseDir: string, relativePath: string): string | null => {
+  const trimmedBase = baseDir.trim().replace(/\\/g, '/');
+  const isAbsoluteBase = trimmedBase.startsWith('/');
+  const normalizedBase = trimmedBase.replace(/\/+$/, '');
+
+  const stack: string[] = [];
+  if (normalizedBase && normalizedBase !== '/') {
+    for (const seg of normalizedBase.split('/')) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') {
+        if (stack.length > 0) {
+          stack.pop();
+        } else if (!isAbsoluteBase) {
+          return null;
+        }
+      } else {
+        stack.push(seg);
+      }
+    }
+  }
+
+  const cleanRel = stripUrlHashAndQuery(relativePath.trim()).replace(/\\/g, '/');
+  for (const seg of cleanRel.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      if (stack.length === 0) {
+        return null;
+      }
+      stack.pop();
+    } else {
+      stack.push(seg);
+    }
+  }
+
+  if (stack.length === 0) return null;
+  return isAbsoluteBase ? `/${stack.join('/')}` : stack.join('/');
+};
 
 export const resolveImageUrl = (src: string, options: ResolveImageUrlOptions = {}): string => {
   const trimmed = (src || '').trim();
@@ -47,6 +107,10 @@ export const resolveImageUrl = (src: string, options: ResolveImageUrlOptions = {
   const token = options.token !== undefined
     ? options.token
     : (typeof window !== 'undefined' ? localStorage.getItem('kraken_pin_token') : null);
+  const effectiveBaseDir =
+    options.baseDir !== undefined && options.baseDir !== null
+      ? options.baseDir
+      : (options.documentPath ? getDocumentDirname(options.documentPath) : undefined);
 
   if (/^https?:\/\//i.test(trimmed) || /^blob:/i.test(trimmed)) {
     return trimmed;
@@ -81,6 +145,16 @@ export const resolveImageUrl = (src: string, options: ResolveImageUrlOptions = {
       cleanPath = cleanPath.slice(7);
     } else if (cleanPath.startsWith('file:')) {
       cleanPath = cleanPath.slice(5);
+    } else if (
+      effectiveBaseDir !== undefined &&
+      !cleanPath.startsWith('/') &&
+      !/^[a-zA-Z]:[\\/]/.test(cleanPath)
+    ) {
+      const resolvedRelative = resolveRelativeImagePath(effectiveBaseDir, cleanPath);
+      if (!resolvedRelative) {
+        return '';
+      }
+      cleanPath = resolvedRelative;
     }
     const params = new URLSearchParams();
     params.set('path', cleanPath);
