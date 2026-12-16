@@ -269,8 +269,7 @@ export const ArtifactDrawer: React.FC<ArtifactDrawerProps> = ({
   const markdownComponents = useMemo(
     () => ({
       code: ArtifactCodeBlock,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      img: ({ src, alt }: any) => (
+      img: ({ src, alt }: React.ImgHTMLAttributes<HTMLImageElement>) => (
         <ArtifactMarkdownImage
           src={src}
           alt={alt}
