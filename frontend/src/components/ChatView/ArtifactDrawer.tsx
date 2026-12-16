@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Highlight, themes } from 'prism-react-renderer';
 import { 
@@ -19,9 +19,11 @@ import {
   Save,
   Braces,
   Brain,
-  History as HistoryIcon
+  History as HistoryIcon,
+  ImageOff
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { isSafeDataImageUrl, resolveImageUrl } from '../../utils/mediaUtils';
 
 const MermaidBlock = lazy(() => 
   import('./MermaidBlock').then((mod) => ({ default: mod.MermaidBlock }))
@@ -204,8 +206,43 @@ const ArtifactCodeBlock: React.FC<any> = ({ className, children, ...props }) => 
   );
 };
 
-const artifactMarkdownComponents = {
-  code: ArtifactCodeBlock
+const ArtifactMarkdownImage: React.FC<{
+  src?: string;
+  alt?: string;
+  documentPath?: string;
+  subproject?: string;
+}> = ({ src, alt, documentPath, subproject }) => {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const resolvedSrc = useMemo(
+    () => (src ? resolveImageUrl(src, { subproject, documentPath }) : ''),
+    [src, subproject, documentPath]
+  );
+
+  const hasError = Boolean(resolvedSrc && failedSrc === resolvedSrc);
+
+  if (!resolvedSrc || hasError) {
+    return (
+      <span
+        data-testid="artifact-image-fallback"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 my-1 rounded-lg bg-base-300/60 border border-base-300 text-xs text-base-content/70"
+      >
+        <ImageOff className="w-3.5 h-3.5 shrink-0 opacity-70" />
+        <span className="truncate max-w-xs">{alt || src || 'Imagem indisponível'}</span>
+      </span>
+    );
+  }
+
+  return (
+    <span className="block my-2 max-w-full">
+      <img
+        src={resolvedSrc}
+        alt={alt || 'Imagem'}
+        loading="lazy"
+        onError={() => setFailedSrc(resolvedSrc)}
+        className="max-w-full h-auto rounded-lg border border-base-300/80 shadow-sm object-contain"
+      />
+    </span>
+  );
 };
 
 export const ArtifactDrawer: React.FC<ArtifactDrawerProps> = ({
@@ -227,6 +264,22 @@ export const ArtifactDrawer: React.FC<ArtifactDrawerProps> = ({
   const targetLineRef = useRef<HTMLDivElement | null>(null);
 
   const { cleanPath, lineRange } = useMemo(() => parseLineRange(filePath), [filePath]);
+  const documentPath = data?.path || cleanPath;
+
+  const markdownComponents = useMemo(
+    () => ({
+      code: ArtifactCodeBlock,
+      img: ({ src, alt }: React.ImgHTMLAttributes<HTMLImageElement>) => (
+        <ArtifactMarkdownImage
+          src={src}
+          alt={alt}
+          documentPath={documentPath}
+          subproject={subproject}
+        />
+      )
+    }),
+    [documentPath, subproject]
+  );
 
   useEffect(() => {
     if (!cleanPath) {
@@ -623,7 +676,10 @@ export const ArtifactDrawer: React.FC<ArtifactDrawerProps> = ({
                 <div className="prose prose-sm dark:prose-invert max-w-none text-base-content leading-relaxed">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
-                    components={artifactMarkdownComponents}
+                    urlTransform={(url) =>
+                      url.startsWith('file:') || isSafeDataImageUrl(url) ? url : defaultUrlTransform(url)
+                    }
+                    components={markdownComponents}
                   >
                     {draft}
                   </ReactMarkdown>

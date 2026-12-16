@@ -47,4 +47,86 @@ describe('mediaUtils (Issue #210)', () => {
     expect(formatImageBytes(2048)).toBe('2.0 KB');
     expect(formatImageBytes(1.5 * 1024 * 1024)).toBe('1.5 MB');
   });
+
+  it('resolve caminhos relativos (./, sem prefixo, ../) contra documentPath preservando subproject e token', () => {
+    expect(
+      resolveImageUrl('./assets/remote-desktop-dark.png', {
+        apiBase: '/api',
+        documentPath: 'docs/guide/README.md',
+        subproject: 'KrakenBridge-Web',
+        token: 'tok1'
+      })
+    ).toBe('/api/files/media?path=docs%2Fguide%2Fassets%2Fremote-desktop-dark.png&subproject=KrakenBridge-Web&token=tok1');
+
+    expect(
+      resolveImageUrl('assets/diagram.png', {
+        apiBase: '/api',
+        documentPath: 'docs/guide/README.md',
+        token: null
+      })
+    ).toBe('/api/files/media?path=docs%2Fguide%2Fassets%2Fdiagram.png');
+
+    expect(
+      resolveImageUrl('../shared/logo.png', {
+        apiBase: '/api',
+        documentPath: 'docs/guide/README.md',
+        token: null
+      })
+    ).toBe('/api/files/media?path=docs%2Fshared%2Flogo.png');
+
+    expect(
+      resolveImageUrl('./assets/img.png', {
+        apiBase: '/api',
+        documentPath: 'README.md',
+        token: null
+      })
+    ).toBe('/api/files/media?path=assets%2Fimg.png');
+  });
+
+  it('resolve caminhos relativos contra documentPath absoluto ou baseDir e bloqueia path traversal acima da raiz', () => {
+    expect(
+      resolveImageUrl('../img.png', {
+        apiBase: '/api',
+        documentPath: '/workspace/KrakenBridge-Web/docs/guide/README.md',
+        token: null
+      })
+    ).toBe('/api/files/media?path=%2Fworkspace%2FKrakenBridge-Web%2Fdocs%2Fimg.png');
+
+    expect(
+      resolveImageUrl('./screenshots/home.png', {
+        apiBase: '/api',
+        baseDir: '.ux-review',
+        token: null
+      })
+    ).toBe('/api/files/media?path=.ux-review%2Fscreenshots%2Fhome.png');
+
+    // Tentativa de escapar acima da raiz relativa ou absoluta retorna string vazia
+    expect(
+      resolveImageUrl('../../../etc/passwd.png', {
+        apiBase: '/api',
+        documentPath: 'docs/guide/README.md',
+        token: null
+      })
+    ).toBe('');
+
+    expect(
+      resolveImageUrl('../../../etc/passwd.png', {
+        apiBase: '/api',
+        documentPath: '/docs/README.md',
+        token: null
+      })
+    ).toBe('');
+  });
+
+  it('mantém compatibilidade com URLs externas, data:, file:// e caminhos absolutos quando documentPath é fornecido', () => {
+    const opts = { apiBase: '/api', documentPath: 'docs/guide/README.md', subproject: 'demo', token: null };
+    expect(resolveImageUrl('https://example.com/photo.jpg', opts)).toBe('https://example.com/photo.jpg');
+    expect(resolveImageUrl('data:image/png;base64,iVBORw0KGgo=', opts)).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(resolveImageUrl('file:///workspace/demo/tela.png', opts)).toBe(
+      '/api/files/media?path=%2Fworkspace%2Fdemo%2Ftela.png&subproject=demo'
+    );
+    expect(resolveImageUrl('/workspace/demo/tela.png', opts)).toBe(
+      '/api/files/media?path=%2Fworkspace%2Fdemo%2Ftela.png&subproject=demo'
+    );
+  });
 });
