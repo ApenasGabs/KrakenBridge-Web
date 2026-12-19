@@ -5,6 +5,13 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.63.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.63.0...v1.63.1) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **sre:** auto-remediation suporta .worktrees, valida chmod, respeita blockedBy e circuit breaker ([a614fdb](https://github.com/ApenasGabs/KrakenBridge-Web/commit/a614fdbeed623c19a9152fda0e5e27765a5f92ca))
+* **sre:** zera circuit breaker em sucesso/TTL, raiz de worktrees configurável e testes determinísticos ([af161ef](https://github.com/ApenasGabs/KrakenBridge-Web/commit/af161ef5572150f1954549b341f2f27bfdf9d8f3))
+
 ## [1.63.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.62.2...v1.63.0) (2026-12-16)
 
 ### ✨ Features
