@@ -43,7 +43,8 @@ export const verifyPaperclipAgentToken = async (
   token: string,
   options: { paperclipUrl?: string; companyId?: string; configuredToken?: string } = {}
 ): Promise<boolean> => {
-  const trimmed = (token || '').trim();
+  if (typeof token !== 'string') return false;
+  const trimmed = token.trim();
   if (!trimmed) return false;
 
   const configured = options.configuredToken !== undefined ? options.configuredToken : getPaperclipApiToken();

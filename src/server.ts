@@ -94,9 +94,21 @@ const pinAuthMiddleware = async (req: Request, res: Response, next: NextFunction
   }
 
   // Permite que agentes autenticados do Paperclip acionem o reparo de permissões do workspace sob demanda
-  if (token && req.method === 'POST' && fullPath.endsWith('/paperclip/remediation/workspace-heal')) {
-    if (await verifyPaperclipAgentToken(token)) {
-      return next();
+  const normalizedPath = fullPath.replace(/\/+$/, '');
+  const isWorkspaceHealRoute =
+    req.method === 'POST' &&
+    (normalizedPath === '/api/paperclip/remediation/workspace-heal' ||
+      normalizedPath === '/chat/api/paperclip/remediation/workspace-heal');
+  const bearerMatch = typeof authHeader === 'string' ? authHeader.match(/^Bearer\s+(.+)$/i) : null;
+  const bearerToken = bearerMatch?.[1]?.trim();
+
+  if (isWorkspaceHealRoute && bearerToken) {
+    try {
+      if (await verifyPaperclipAgentToken(bearerToken)) {
+        return next();
+      }
+    } catch {
+      // fail-closed: segue para resposta 401 abaixo
     }
   }
 

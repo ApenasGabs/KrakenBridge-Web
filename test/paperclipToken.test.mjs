@@ -70,6 +70,27 @@ test('verifyPaperclipAgentToken valida token configurado, token de agente via /a
       await verifyPaperclipAgentToken('agent-bad', { paperclipUrl: 'http://mock-paperclip', companyId: 'comp-1', configuredToken: 'other' }),
       false
     );
+
+    // Agente terminated -> false
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ id: 'ag-3', companyId: 'comp-1', status: 'terminated' }) });
+    assert.equal(
+      await verifyPaperclipAgentToken('agent-term', { paperclipUrl: 'http://mock-paperclip', companyId: 'comp-1', configuredToken: 'other' }),
+      false
+    );
+
+    // Resposta sem id -> false
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ companyId: 'comp-1', status: 'idle' }) });
+    assert.equal(
+      await verifyPaperclipAgentToken('agent-noid', { paperclipUrl: 'http://mock-paperclip', companyId: 'comp-1', configuredToken: 'other' }),
+      false
+    );
+
+    // Erro de rede / timeout -> false
+    globalThis.fetch = async () => { throw new Error('network timeout'); };
+    assert.equal(
+      await verifyPaperclipAgentToken('agent-err', { paperclipUrl: 'http://mock-paperclip', companyId: 'comp-1', configuredToken: 'other' }),
+      false
+    );
   } finally {
     globalThis.fetch = origFetch;
   }
