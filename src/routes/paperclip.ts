@@ -152,6 +152,47 @@ paperclipRouter.post('/remediation/execute', async (req: Request, res: Response)
 });
 
 /**
+ * POST /api/paperclip/remediation/workspace-heal
+ * Reparo sob demanda de permissões de workspace, .worktrees/<projeto>, .git/worktrees e index.lock
+ */
+paperclipRouter.post('/remediation/workspace-heal', async (req: Request, res: Response) => {
+  const { project, path: targetPath, fixGitLock } = req.body || {};
+  if (!project && !targetPath) {
+    return res.status(400).json({ success: false, error: 'Informe ao menos "project" ou "path"' });
+  }
+  if (project !== undefined && typeof project !== 'string') {
+    return res.status(400).json({ success: false, error: 'Parâmetro "project" deve ser string' });
+  }
+  if (targetPath !== undefined && typeof targetPath !== 'string') {
+    return res.status(400).json({ success: false, error: 'Parâmetro "path" deve ser string' });
+  }
+  if (fixGitLock !== undefined && typeof fixGitLock !== 'boolean') {
+    return res.status(400).json({ success: false, error: 'Parâmetro "fixGitLock" deve ser boolean' });
+  }
+
+  try {
+    const result = await paperclipService.autoRemediationService.healWorkspacePermissions({
+      project,
+      path: targetPath,
+      fixGitLock: fixGitLock ?? true
+    });
+    if (result.rejected) {
+      return res.status(400).json({ success: false, result });
+    }
+    if (!result.success && result.targets.length === 0) {
+      return res.status(404).json({ success: false, result });
+    }
+    if (!result.success) {
+      return res.status(422).json({ success: false, result });
+    }
+    return res.json({ success: true, result });
+  } catch (err: unknown) {
+    const error = err instanceof Error ? err.message : String(err);
+    return res.status(500).json({ success: false, error });
+  }
+});
+
+/**
  * GET /api/paperclip/remediation/history
  * Retorna o histórico de remediações recentes executadas pelo Kraken SRE
  */
