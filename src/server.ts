@@ -19,6 +19,7 @@ import { notificationsRouter } from './routes/notifications.js';
 import { coucouRouter } from './routes/coucou.js';
 import { crawlerRouter } from './routes/crawler.js';
 import { paperclipRouter } from './routes/paperclip.js';
+import { verifyPaperclipAgentToken } from './utils/paperclipToken.js';
 import { browserLiveRouter } from './routes/browserLive.js';
 import { evolutionService } from './services/evolutionService.js';
 import { telemetryService } from './services/telemetryService.js';
@@ -65,7 +66,7 @@ function getValidAuthToken(): string | null {
 }
 
 // Middleware de autenticação de PIN para APIs críticas
-const pinAuthMiddleware = (req: Request, res: Response, next: NextFunction) => {
+const pinAuthMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   const configuredPin = (process.env.KRAKEN_PIN || '').trim();
   // Se não houver KRAKEN_PIN configurado, acesso liberado
   if (!configuredPin) return next();
@@ -90,6 +91,13 @@ const pinAuthMiddleware = (req: Request, res: Response, next: NextFunction) => {
 
   if (token && expectedToken && token === expectedToken) {
     return next();
+  }
+
+  // Permite que agentes autenticados do Paperclip acionem o reparo de permissões do workspace sob demanda
+  if (token && req.method === 'POST' && fullPath.endsWith('/paperclip/remediation/workspace-heal')) {
+    if (await verifyPaperclipAgentToken(token)) {
+      return next();
+    }
   }
 
   return res.status(401).json({
