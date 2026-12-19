@@ -5,6 +5,17 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.64.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.64.0...v1.64.1) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **auth:** accept Paperclip agent Bearer token on workspace-heal endpoint (Refs [#270](https://github.com/ApenasGabs/KrakenBridge-Web/issues/270)) ([9b3fafc](https://github.com/ApenasGabs/KrakenBridge-Web/commit/9b3fafcf624cd81843289c9268dfa3a6144a2602))
+* **auth:** enforce strict Bearer header, exact route match and fail-closed try/catch (Refs [#270](https://github.com/ApenasGabs/KrakenBridge-Web/issues/270)) ([43ff4a8](https://github.com/ApenasGabs/KrakenBridge-Web/commit/43ff4a88077383838c853264f505f5a6254991ee))
+
+### 👌 Styles
+
+* **auth:** use arrow functions in paperclipToken (Refs [#270](https://github.com/ApenasGabs/KrakenBridge-Web/issues/270)) ([6726c53](https://github.com/ApenasGabs/KrakenBridge-Web/commit/6726c53252fbd12e67c3774022be1a726e2bec8c))
+
 ## [1.64.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.63.1...v1.64.0) (2026-12-19)
 
 ### ✨ Features
