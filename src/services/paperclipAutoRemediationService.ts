@@ -10,6 +10,7 @@ import type {
   RemediationScanReport
 } from '../types/paperclip.js';
 
+const DEFAULT_WORKTREES_ROOT = '/workspace/.worktrees';
 const execAsync = promisify(exec);
 
 export const DEFAULT_PAPERCLIP_URL = 'http://192.168.31.5:3101';
@@ -25,6 +26,10 @@ export interface AutoRemediationOptions {
   ceoAgentId?: string;
   cooldownMs?: number;
   maxAttempts?: number;
+  /** Raiz das worktrees efêmeras (default: env KRAKEN_WORKTREES_ROOT ou /workspace/.worktrees) */
+  worktreesRoot?: string;
+  /** TTL (ms) do circuit breaker; após esse tempo o contador é zerado */
+  attemptTtlMs?: number;
   notifyAlert?: (options: {
     key: string;
     severity: 'red' | 'yellow' | 'green';
@@ -74,8 +79,10 @@ export class PaperclipAutoRemediationService {
 
   private recentRemediations: RemediationResult[] = [];
   private issueCooldownMap: Map<string, number> = new Map();
-  private issueAttemptMap: Map<string, { count: number; signature: string }> = new Map();
+  private issueAttemptMap: Map<string, { count: number; signature: string; at: number }> = new Map();
   private maxAttempts: number;
+  private attemptTtlMs: number;
+  private worktreesRoot: string;
 
   constructor(options: AutoRemediationOptions = {}) {
     this.paperclipUrl = (options.paperclipUrl || process.env.PAPERCLIP_URL || DEFAULT_PAPERCLIP_URL).replace(/\/+$/, '');
@@ -85,6 +92,8 @@ export class PaperclipAutoRemediationService {
     this.ceoAgentId = options.ceoAgentId || DEFAULT_CEO_AGENT_ID;
     this.cooldownMs = options.cooldownMs ?? 5 * 60 * 1000; // 5 minutos de cooldown por issue
     this.maxAttempts = options.maxAttempts ?? 2;
+    this.attemptTtlMs = options.attemptTtlMs ?? 60 * 60 * 1000;
+    this.worktreesRoot = (options.worktreesRoot || process.env.KRAKEN_WORKTREES_ROOT || DEFAULT_WORKTREES_ROOT).replace(/\/+$/, '');
     this.notifyAlertCallback = options.notifyAlert;
     this.addTimelineEventCallback = options.addTimelineEvent;
   }
@@ -214,7 +223,7 @@ export class PaperclipAutoRemediationService {
       this.issueAttemptMap.delete(issue.id);
     } else {
       const state = this.issueAttemptMap.get(issue.id);
-      if (state && state.signature !== signature) {
+      if (state && (state.signature !== signature || now - state.at > this.attemptTtlMs)) {
         this.issueAttemptMap.delete(issue.id);
       } else if (state && state.count >= this.maxAttempts) {
         return null;
@@ -249,7 +258,7 @@ export class PaperclipAutoRemediationService {
       }
 
       const prev = this.issueAttemptMap.get(issue.id);
-      this.issueAttemptMap.set(issue.id, { count: (prev?.count ?? 0) + 1, signature });
+      this.issueAttemptMap.set(issue.id, { count: (prev?.count ?? 0) + 1, signature, at: now });
 
       // 3. Executa o playbook correspondente
       const actionsTaken: string[] = [];
@@ -286,6 +295,10 @@ export class PaperclipAutoRemediationService {
 
       // 4. Se remediou no host, desbloqueia a issue no Paperclip
       const unblocked = await this.unblockIssue(issue, category, actionsTaken);
+      if (unblocked) {
+        // Remediação bem-sucedida: zera o circuit breaker
+        this.issueAttemptMap.delete(issue.id);
+      }
 
       const result: RemediationResult = {
         issueId: issue.id,
@@ -379,9 +392,10 @@ export class PaperclipAutoRemediationService {
    */
   public resolveWorkspacePath(text: string, issue: PaperclipIssue): string {
     // Prioriza worktrees isoladas: /workspace/.worktrees/<projeto>[/<task>]
-    const wtRe = /\/workspace\/\.worktrees\/([a-zA-Z0-9_\-]+)(?:\/([a-zA-Z0-9_.\-]+))?/g;
+    const escapedRoot = this.worktreesRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const wtRe = new RegExp(`${escapedRoot}/([a-zA-Z0-9_\\-]+)(?:/([a-zA-Z0-9_.\\-]+))?`, 'g');
     for (const m of text.matchAll(wtRe)) {
-      const base = path.join('/workspace/.worktrees', m[1]);
+      const base = path.join(this.worktreesRoot, m[1]);
       if (m[2] && m[2] !== '.' && m[2] !== '..') {
         const withTask = path.join(base, m[2]);
         if (fs.existsSync(withTask)) {
