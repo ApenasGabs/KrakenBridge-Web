@@ -174,3 +174,63 @@ test('PaperclipAutoRemediationService: Cobertura de detecção de erros, execuç
   assert.strictEqual(typeof service.remediateIssueById, 'function');
   assert.strictEqual(typeof service.evaluateBlockedIssues, 'function');
 });
+
+test('PaperclipAutoRemediationService: resolveWorkspacePath suporta /workspace/.worktrees/<projeto>', () => {
+  const service = new PaperclipAutoRemediationService();
+  const issue = { id: 'w-1', identifier: 'APE-1', title: 't', status: 'blocked', priority: 'high', createdAt: '', updatedAt: '' };
+  const base = '/workspace/.worktrees/KrakenBridge-Web';
+  if (!fs.existsSync(base)) {
+    return; // ambiente sem worktrees
+  }
+  const resolved = service.resolveWorkspacePath(`open ${base}/foo/src/x.ts: permission denied`, issue);
+  assert.strictEqual(resolved, base);
+});
+
+test('PaperclipAutoRemediationService: playbookFixPermissions retorna success=false quando o caminho não fica gravável', async () => {
+  const service = new PaperclipAutoRemediationService();
+  const result = await service.playbookFixPermissions('/workspace/__inexistente_ape_2251__');
+  assert.strictEqual(result.success, false);
+});
+
+const makeCountingFetch = (counters) => async (url, opts = {}) => {
+  const u = String(url);
+  if (u.endsWith('/comments') && opts.method !== 'POST') {
+    counters.comments++;
+    return { ok: true, json: async () => [{ body: 'open /workspace/KrakenBridge-Web/a.ts: permission denied' }] };
+  }
+  if (opts.method === 'PATCH') counters.patch++;
+  return { ok: true, json: async () => ({ id: 'run-1' }) };
+};
+
+test('PaperclipAutoRemediationService: não remedia issues com blockedBy aberto, mas remedia quando bloqueador concluído', async () => {
+  const counters = { comments: 0, patch: 0 };
+  globalThis.fetch = makeCountingFetch(counters);
+  const service = new PaperclipAutoRemediationService({ apiToken: 't', cooldownMs: 0 });
+  const base = { id: 'bb-1', identifier: 'APE-2', title: 'x', status: 'blocked', priority: 'high', projectName: 'KrakenBridge-Web', createdAt: '', updatedAt: '' };
+
+  let res = await service.evaluateBlockedIssues([{ ...base, blockedBy: [{ id: 'o', identifier: 'APE-3', title: 'y', status: 'in_progress' }] }]);
+  assert.strictEqual(res.length, 0);
+  res = await service.evaluateBlockedIssues([{ ...base, blockedByIssueIds: ['o'] }]);
+  assert.strictEqual(res.length, 0);
+  assert.strictEqual(counters.patch, 0);
+
+  res = await service.evaluateBlockedIssues([{ ...base, blockedBy: [{ id: 'o', identifier: 'APE-3', title: 'y', status: 'done' }] }]);
+  assert.strictEqual(res.length, 1);
+});
+
+test('PaperclipAutoRemediationService: circuit breaker para após maxAttempts sem mudança de estado do bloqueio', async () => {
+  const counters = { comments: 0, patch: 0 };
+  globalThis.fetch = makeCountingFetch(counters);
+  const service = new PaperclipAutoRemediationService({ apiToken: 't', cooldownMs: 0, maxAttempts: 2 });
+  const issue = { id: 'cb-1', identifier: 'APE-4', title: 'x', status: 'blocked', priority: 'high', projectName: 'KrakenBridge-Web', createdAt: '', updatedAt: '' };
+
+  const counts = [];
+  for (let i = 0; i < 4; i++) {
+    counts.push((await service.evaluateBlockedIssues([issue])).length);
+  }
+  assert.deepStrictEqual(counts, [1, 1, 0, 0]);
+
+  // Mudança no estado do bloqueio reinicia o circuito
+  const changed = { ...issue, blockedBy: [{ id: 'z', identifier: 'APE-5', title: 'z', status: 'done' }] };
+  assert.strictEqual((await service.evaluateBlockedIssues([changed])).length, 1);
+});

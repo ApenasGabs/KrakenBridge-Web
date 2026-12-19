@@ -24,6 +24,7 @@ export interface AutoRemediationOptions {
   apiToken?: string;
   ceoAgentId?: string;
   cooldownMs?: number;
+  maxAttempts?: number;
   notifyAlert?: (options: {
     key: string;
     severity: 'red' | 'yellow' | 'green';
@@ -73,6 +74,8 @@ export class PaperclipAutoRemediationService {
 
   private recentRemediations: RemediationResult[] = [];
   private issueCooldownMap: Map<string, number> = new Map();
+  private issueAttemptMap: Map<string, { count: number; signature: string }> = new Map();
+  private maxAttempts: number;
 
   constructor(options: AutoRemediationOptions = {}) {
     this.paperclipUrl = (options.paperclipUrl || process.env.PAPERCLIP_URL || DEFAULT_PAPERCLIP_URL).replace(/\/+$/, '');
@@ -81,6 +84,7 @@ export class PaperclipAutoRemediationService {
     this.configuredToken = options.apiToken;
     this.ceoAgentId = options.ceoAgentId || DEFAULT_CEO_AGENT_ID;
     this.cooldownMs = options.cooldownMs ?? 5 * 60 * 1000; // 5 minutos de cooldown por issue
+    this.maxAttempts = options.maxAttempts ?? 2;
     this.notifyAlertCallback = options.notifyAlert;
     this.addTimelineEventCallback = options.addTimelineEvent;
   }
@@ -199,6 +203,24 @@ export class PaperclipAutoRemediationService {
       return null;
     }
 
+    // Não desbloqueia issues que dependem de outra task ainda aberta
+    if (this.hasOpenBlockers(issue)) {
+      return null;
+    }
+
+    // Circuit breaker: para de tentar após N tentativas sem resolução até o estado do bloqueio mudar
+    const signature = this.blockerSignature(issue);
+    if (ignoreCooldown) {
+      this.issueAttemptMap.delete(issue.id);
+    } else {
+      const state = this.issueAttemptMap.get(issue.id);
+      if (state && state.signature !== signature) {
+        this.issueAttemptMap.delete(issue.id);
+      } else if (state && state.count >= this.maxAttempts) {
+        return null;
+      }
+    }
+
     try {
       // 1. Busca comentários recentes da issue para extrair a evidência do erro
       const commentsUrl = `${this.paperclipUrl}/api/issues/${issue.id}/comments`;
@@ -225,6 +247,9 @@ export class PaperclipAutoRemediationService {
       if (category === 'unknown') {
         return null; // Não é uma falha de ambiente conhecida que o Kraken possa auto-remediar
       }
+
+      const prev = this.issueAttemptMap.get(issue.id);
+      this.issueAttemptMap.set(issue.id, { count: (prev?.count ?? 0) + 1, signature });
 
       // 3. Executa o playbook correspondente
       const actionsTaken: string[] = [];
@@ -306,6 +331,25 @@ export class PaperclipAutoRemediationService {
   }
 
   /**
+   * Verifica se a issue possui bloqueadores ainda abertos (blockedBy / blockedByIssueIds)
+   */
+  private hasOpenBlockers(issue: PaperclipIssue): boolean {
+    const closed = (status: string) => status === 'done' || status === 'cancelled';
+    if (issue.blockedBy?.some(b => !closed(b.status))) {
+      return true;
+    }
+    const knownIds = new Set((issue.blockedBy ?? []).map(b => b.id));
+    // IDs sem status conhecido são tratados como bloqueadores abertos (conservador)
+    return (issue.blockedByIssueIds ?? []).some(id => !knownIds.has(id));
+  }
+
+  private blockerSignature(issue: PaperclipIssue): string {
+    const parts = (issue.blockedBy ?? []).map(b => `${b.id}:${b.status}`);
+    parts.push(...(issue.blockedByIssueIds ?? []));
+    return parts.sort().join('|');
+  }
+
+  /**
    * Detecta a categoria de falha de infraestrutura com base nos textos de log e comentários
    */
   public detectCategory(text: string): RemediationCategory {
@@ -334,6 +378,21 @@ export class PaperclipAutoRemediationService {
    * Resolve o caminho do workspace seguro dentro de /workspace
    */
   public resolveWorkspacePath(text: string, issue: PaperclipIssue): string {
+    // Prioriza worktrees isoladas: /workspace/.worktrees/<projeto>[/<task>]
+    const wtRe = /\/workspace\/\.worktrees\/([a-zA-Z0-9_\-]+)(?:\/([a-zA-Z0-9_.\-]+))?/g;
+    for (const m of text.matchAll(wtRe)) {
+      const base = path.join('/workspace/.worktrees', m[1]);
+      if (m[2] && m[2] !== '.' && m[2] !== '..') {
+        const withTask = path.join(base, m[2]);
+        if (fs.existsSync(withTask)) {
+          return withTask;
+        }
+      }
+      if (fs.existsSync(base)) {
+        return base;
+      }
+    }
+
     const match = text.match(/\/workspace\/([a-zA-Z0-9_\-]+)/);
     if (match && match[1]) {
       const candidate = path.join('/workspace', match[1]);
@@ -364,10 +423,21 @@ export class PaperclipAutoRemediationService {
         return { success: false, actions: ['Caminho fora de /workspace rejeitado por segurança'] };
       }
 
+      if (!fs.existsSync(normalized)) {
+        return { success: false, actions: [`Caminho inexistente: \"${normalized}\"`] };
+      }
+
       try {
-        await execAsync(`chmod -R a+rw "${normalized}" 2>/dev/null || chmod a+rw "${normalized}" 2>/dev/null || true`, { timeout: 15000 });
+        await execAsync(`chmod -R a+rw "${normalized}" 2>/dev/null || chmod a+rw "${normalized}"`, { timeout: 15000 });
+      } catch (err) {
+        actions.push(`chmod falhou em "${normalized}": ${(err as Error).message.split('\n')[0]}`);
+      }
+
+      try {
+        fs.accessSync(normalized, fs.constants.W_OK);
       } catch {
-        // Tolerância para contêineres e arquivos do sistema
+        actions.push(`Diretório "${normalized}" continua sem permissão de escrita`);
+        return { success: false, actions };
       }
       actions.push(`Permissões a+rw aplicadas com sucesso em "${normalized}"`);
       return { success: true, actions };
