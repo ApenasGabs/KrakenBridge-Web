@@ -399,7 +399,7 @@ export class PaperclipAutoRemediationService {
    */
   public detectCategory(text: string): RemediationCategory {
     if (
-      /(?:permission denied|EACCES|open .*permission denied|chmod .*denied|pertence a root|liberar escrita|drwxr-xr-x|cannot create directory.*denied)/i.test(text)
+      /(?:permission denied|EACCES|open .*permission denied|chmod .*denied|pertence a root|liberar escrita|drwxr-xr-x|cannot create directory.*denied|permiss[aã]o negada|sem permiss[aã]o|acesso negado)/i.test(text)
     ) {
       return 'permission_denied';
     }
@@ -458,7 +458,7 @@ export class PaperclipAutoRemediationService {
   }
 
   /**
-   * Valida se o caminho pertence estritamente ao workspace configurado (sem path traversal).
+   * Valida se o caminho pertence estritamente ao workspace configurado (sem path traversal nem symlink escape).
    */
   private resolveSafeWorkspaceSubpath(rawPath: string): string | null {
     const normalized = path.resolve(rawPath);
@@ -466,6 +466,25 @@ export class PaperclipAutoRemediationService {
     if (!normalized.startsWith(prefix)) {
       return null;
     }
+
+    // Se o caminho existe, valida contra symlink escape via realpathSync
+    if (fs.existsSync(normalized)) {
+      try {
+        if (fs.lstatSync(normalized).isSymbolicLink()) {
+          return null;
+        }
+        const realRoot = fs.existsSync(this.workspaceRoot)
+          ? fs.realpathSync(this.workspaceRoot)
+          : this.workspaceRoot;
+        const realTarget = fs.realpathSync(normalized);
+        if (!realTarget.startsWith(`${realRoot}${path.sep}`)) {
+          return null;
+        }
+      } catch {
+        return null;
+      }
+    }
+
     return normalized;
   }
 
@@ -508,7 +527,11 @@ export class PaperclipAutoRemediationService {
         stat.uid === this.targetUid &&
         (mode & 0o200) !== 0 &&
         (!isDir || (mode & 0o100) !== 0);
-      return worldWritable || ownerWritable;
+      const groupWritable =
+        stat.gid === this.targetGid &&
+        (mode & 0o020) !== 0 &&
+        (!isDir || (mode & 0o010) !== 0);
+      return worldWritable || ownerWritable || groupWritable;
     } catch {
       return false;
     }
@@ -529,13 +552,13 @@ export class PaperclipAutoRemediationService {
       if (opts.recursive) {
         await execFileAsync(
           'find',
-          [dirPath, '-name', 'node_modules', '-prune', '-o', '-exec', 'chmod', 'a+rwX', '{}', '+'],
+          [dirPath, '-name', 'node_modules', '-prune', '-o', '!', '-type', 'l', '-exec', 'chmod', 'a+rwX', '{}', '+'],
           { timeout: 20000 }
         );
       } else {
         await execFileAsync('chmod', ['a+rwX', dirPath], { timeout: 10000 });
       }
-      actions.push(`Permissões a+rwX aplicadas em "${dirPath}"${opts.recursive ? ' (recursivo, sem node_modules)' : ''}`);
+      actions.push(`Permissões a+rwX aplicadas em "${dirPath}"${opts.recursive ? ' (recursivo, sem node_modules/symlinks)' : ''}`);
     } catch (err) {
       try {
         await execFileAsync('chmod', ['a+rwX', dirPath], { timeout: 10000 });
@@ -551,7 +574,7 @@ export class PaperclipAutoRemediationService {
         if (opts.recursive) {
           await execFileAsync(
             'find',
-            [dirPath, '-name', 'node_modules', '-prune', '-o', '-exec', 'chown', ownerSpec, '{}', '+'],
+            [dirPath, '-name', 'node_modules', '-prune', '-o', '!', '-type', 'l', '-exec', 'chown', ownerSpec, '{}', '+'],
             { timeout: 20000 }
           );
         } else {
@@ -579,7 +602,7 @@ export class PaperclipAutoRemediationService {
 
     if (options.project) {
       const cleanProj = options.project.trim();
-      if (!/^[a-zA-Z0-9._-]+$/.test(cleanProj) || cleanProj === '.' || cleanProj === '..') {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(cleanProj)) {
         return {
           success: false,
           targets: [],
@@ -623,10 +646,10 @@ export class PaperclipAutoRemediationService {
     const planned: Array<{ dir: string; recursive: boolean; chownToTarget: boolean }> = [];
     const seen = new Set<string>();
     const addPlan = (dir: string, recursive: boolean, chownToTarget: boolean) => {
-      const resolved = path.resolve(dir);
-      if (seen.has(resolved) || !fs.existsSync(resolved)) return;
-      seen.add(resolved);
-      planned.push({ dir: resolved, recursive, chownToTarget });
+      const safeDir = this.resolveSafeWorkspaceSubpath(dir);
+      if (!safeDir || seen.has(safeDir) || !fs.existsSync(safeDir)) return;
+      seen.add(safeDir);
+      planned.push({ dir: safeDir, recursive, chownToTarget });
     };
 
     if (explicitPath) {
