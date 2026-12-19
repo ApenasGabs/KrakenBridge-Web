@@ -271,3 +271,72 @@ test('PaperclipAutoRemediationService: circuit breaker é zerado após remediaç
     assert.strictEqual((await service.evaluateBlockedIssues([issue])).length, 1);
   }
 });
+
+test('PaperclipAutoRemediationService: detectCategory reconhece bloqueios de permissão em português', () => {
+  const service = new PaperclipAutoRemediationService();
+  assert.strictEqual(
+    service.detectCategory('infra: liberar escrita do usuário node em /workspace/.worktrees/demo (drwxr-xr-x root:root)'),
+    'permission_denied'
+  );
+  assert.strictEqual(
+    service.detectCategory('o diretório pertence a root e impede kraken-wt.sh'),
+    'permission_denied'
+  );
+});
+
+test('PaperclipAutoRemediationService: healWorkspacePermissions rejeita path traversal e projetos inválidos', async () => {
+  const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-sec-'));
+  try {
+    const service = new PaperclipAutoRemediationService({ workspaceRoot: tmpWs });
+
+    const r1 = await service.healWorkspacePermissions({ path: '/etc/passwd' });
+    assert.strictEqual(r1.success, false);
+    assert.strictEqual(r1.rejected, true);
+
+    const r2 = await service.healWorkspacePermissions({ path: path.join(tmpWs, '..', 'etc') });
+    assert.strictEqual(r2.success, false);
+    assert.strictEqual(r2.rejected, true);
+
+    const r3 = await service.healWorkspacePermissions({ path: tmpWs });
+    assert.strictEqual(r3.success, false);
+    assert.strictEqual(r3.rejected, true);
+
+    const r4 = await service.healWorkspacePermissions({ project: '../escape' });
+    assert.strictEqual(r4.success, false);
+    assert.strictEqual(r4.rejected, true);
+  } finally {
+    fs.rmSync(tmpWs, { recursive: true, force: true });
+  }
+});
+
+test('PaperclipAutoRemediationService: healWorkspacePermissions repara .worktrees, .git/worktrees e index.lock órfão', async () => {
+  const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-heal-'));
+  try {
+    const wtProj = path.join(tmpWs, '.worktrees', 'demo-app');
+    const gitWt = path.join(tmpWs, 'demo-app', '.git', 'worktrees');
+    const lockFile = path.join(tmpWs, 'demo-app', '.git', 'index.lock');
+    fs.mkdirSync(wtProj, { recursive: true });
+    fs.mkdirSync(gitWt, { recursive: true });
+    fs.chmodSync(wtProj, 0o755);
+    fs.chmodSync(gitWt, 0o755);
+    fs.writeFileSync(lockFile, '');
+    const oldTime = new Date(Date.now() - 120_000);
+    fs.utimesSync(lockFile, oldTime, oldTime);
+
+    const service = new PaperclipAutoRemediationService({ workspaceRoot: tmpWs });
+    const result = await service.healWorkspacePermissions({ project: 'demo-app', fixGitLock: true });
+
+    assert.strictEqual(result.success, true);
+    assert.strictEqual(result.verifiedWritable, true);
+    assert.strictEqual(result.project, 'demo-app');
+    assert.ok(result.targets.includes(wtProj));
+    assert.ok(result.targets.includes(gitWt));
+    assert.strictEqual(fs.existsSync(lockFile), false);
+
+    // Garante que os bits de escrita+execução foram aplicados
+    const statWt = fs.statSync(wtProj);
+    assert.strictEqual((statWt.mode & 0o003) === 0o003 || statWt.uid === 1000, true);
+  } finally {
+    fs.rmSync(tmpWs, { recursive: true, force: true });
+  }
+});

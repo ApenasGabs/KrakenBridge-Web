@@ -1,7 +1,7 @@
 import { getPaperclipApiToken } from '../utils/paperclipToken.js';
 import fs from 'fs';
 import path from 'path';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import type {
   PaperclipIssue,
@@ -10,8 +10,27 @@ import type {
   RemediationScanReport
 } from '../types/paperclip.js';
 
+const DEFAULT_WORKSPACE_ROOT = '/workspace';
 const DEFAULT_WORKTREES_ROOT = '/workspace/.worktrees';
-const execAsync = promisify(exec);
+const DEFAULT_TARGET_UID = 1000;
+const DEFAULT_TARGET_GID = 1000;
+const execFileAsync = promisify(execFile);
+
+export interface WorkspaceHealOptions {
+  project?: string;
+  path?: string;
+  fixGitLock?: boolean;
+}
+
+export interface WorkspaceHealResult {
+  success: boolean;
+  project?: string;
+  targets: string[];
+  actions: string[];
+  verifiedWritable: boolean;
+  rejected?: boolean;
+  timestamp: string;
+}
 
 export const DEFAULT_PAPERCLIP_URL = 'http://192.168.31.5:3101';
 export const DEFAULT_PAPERCLIP_PUBLIC_URL = 'https://paperclip.apenasgabs.dev';
@@ -26,8 +45,13 @@ export interface AutoRemediationOptions {
   ceoAgentId?: string;
   cooldownMs?: number;
   maxAttempts?: number;
+  /** Raiz do workspace (default: /workspace) */
+  workspaceRoot?: string;
   /** Raiz das worktrees efêmeras (default: env KRAKEN_WORKTREES_ROOT ou /workspace/.worktrees) */
   worktreesRoot?: string;
+  /** UID/GID alvo dos agentes não-root (default: 1000) */
+  targetUid?: number;
+  targetGid?: number;
   /** TTL (ms) do circuit breaker; após esse tempo o contador é zerado */
   attemptTtlMs?: number;
   notifyAlert?: (options: {
@@ -82,7 +106,10 @@ export class PaperclipAutoRemediationService {
   private issueAttemptMap: Map<string, { count: number; signature: string; at: number }> = new Map();
   private maxAttempts: number;
   private attemptTtlMs: number;
+  private workspaceRoot: string;
   private worktreesRoot: string;
+  private targetUid: number;
+  private targetGid: number;
 
   constructor(options: AutoRemediationOptions = {}) {
     this.paperclipUrl = (options.paperclipUrl || process.env.PAPERCLIP_URL || DEFAULT_PAPERCLIP_URL).replace(/\/+$/, '');
@@ -93,7 +120,12 @@ export class PaperclipAutoRemediationService {
     this.cooldownMs = options.cooldownMs ?? 5 * 60 * 1000; // 5 minutos de cooldown por issue
     this.maxAttempts = options.maxAttempts ?? 2;
     this.attemptTtlMs = options.attemptTtlMs ?? 60 * 60 * 1000;
-    this.worktreesRoot = (options.worktreesRoot || process.env.KRAKEN_WORKTREES_ROOT || DEFAULT_WORKTREES_ROOT).replace(/\/+$/, '');
+    this.workspaceRoot = path.resolve(options.workspaceRoot || process.env.KRAKEN_WORKSPACE_DIR || DEFAULT_WORKSPACE_ROOT);
+    this.worktreesRoot = path.resolve(
+      options.worktreesRoot || process.env.KRAKEN_WORKTREES_ROOT || (options.workspaceRoot ? path.join(this.workspaceRoot, '.worktrees') : DEFAULT_WORKTREES_ROOT)
+    );
+    this.targetUid = options.targetUid ?? DEFAULT_TARGET_UID;
+    this.targetGid = options.targetGid ?? DEFAULT_TARGET_GID;
     this.notifyAlertCallback = options.notifyAlert;
     this.addTimelineEventCallback = options.addTimelineEvent;
   }
@@ -367,7 +399,7 @@ export class PaperclipAutoRemediationService {
    */
   public detectCategory(text: string): RemediationCategory {
     if (
-      /(?:permission denied|EACCES|open .*permission denied|chmod .*denied)/i.test(text)
+      /(?:permission denied|EACCES|open .*permission denied|chmod .*denied|pertence a root|liberar escrita|drwxr-xr-x|cannot create directory.*denied)/i.test(text)
     ) {
       return 'permission_denied';
     }
@@ -426,34 +458,278 @@ export class PaperclipAutoRemediationService {
   }
 
   /**
-   * Playbook 1: Correção de permissões de escrita (chmod -R a+rw)
+   * Valida se o caminho pertence estritamente ao workspace configurado (sem path traversal).
+   */
+  private resolveSafeWorkspaceSubpath(rawPath: string): string | null {
+    const normalized = path.resolve(rawPath);
+    const prefix = `${this.workspaceRoot}${path.sep}`;
+    if (!normalized.startsWith(prefix)) {
+      return null;
+    }
+    return normalized;
+  }
+
+  /**
+   * Extrai o nome do projeto a partir de um caminho dentro do workspace ou .worktrees.
+   */
+  private extractProjectName(normalizedPath: string): string | undefined {
+    const wtPrefix = `${this.worktreesRoot}${path.sep}`;
+    if (normalizedPath.startsWith(wtPrefix)) {
+      const seg = normalizedPath.slice(wtPrefix.length).split(path.sep)[0];
+      if (seg && /^[a-zA-Z0-9._-]+$/.test(seg) && seg !== '.' && seg !== '..') {
+        return seg;
+      }
+    }
+    const wsPrefix = `${this.workspaceRoot}${path.sep}`;
+    if (normalizedPath.startsWith(wsPrefix)) {
+      const seg = normalizedPath.slice(wsPrefix.length).split(path.sep)[0];
+      if (seg && seg !== '.worktrees' && /^[a-zA-Z0-9._-]+$/.test(seg) && seg !== '.' && seg !== '..') {
+        return seg;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Verifica se o caminho é gravável tanto pelo processo atual quanto pelo usuário alvo não-root (uid 1000).
+   */
+  private isWritableForTargetAgent(targetPath: string): boolean {
+    try {
+      fs.accessSync(targetPath, fs.constants.W_OK);
+      const stat = fs.statSync(targetPath);
+      const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+      if (!isRoot) {
+        return true;
+      }
+      const mode = stat.mode;
+      const isDir = stat.isDirectory();
+      const worldWritable = (mode & 0o002) !== 0 && (!isDir || (mode & 0o001) !== 0);
+      const ownerWritable =
+        stat.uid === this.targetUid &&
+        (mode & 0o200) !== 0 &&
+        (!isDir || (mode & 0o100) !== 0);
+      return worldWritable || ownerWritable;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Aplica permissões a+rwX (e chown 1000:1000 quando root + solicitado) de forma segura via execFile,
+   * ignorando node_modules para evitar timeout em repositórios grandes.
+   */
+  private async applyPermissionsSafe(
+    dirPath: string,
+    opts: { recursive?: boolean; chownToTarget?: boolean } = {}
+  ): Promise<string[]> {
+    const actions: string[] = [];
+    const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+
+    try {
+      if (opts.recursive) {
+        await execFileAsync(
+          'find',
+          [dirPath, '-name', 'node_modules', '-prune', '-o', '-exec', 'chmod', 'a+rwX', '{}', '+'],
+          { timeout: 20000 }
+        );
+      } else {
+        await execFileAsync('chmod', ['a+rwX', dirPath], { timeout: 10000 });
+      }
+      actions.push(`Permissões a+rwX aplicadas em "${dirPath}"${opts.recursive ? ' (recursivo, sem node_modules)' : ''}`);
+    } catch (err) {
+      try {
+        await execFileAsync('chmod', ['a+rwX', dirPath], { timeout: 10000 });
+        actions.push(`Permissões a+rwX aplicadas no diretório "${dirPath}" (fallback não-recursivo)`);
+      } catch (innerErr) {
+        actions.push(`chmod falhou em "${dirPath}": ${(innerErr as Error).message.split('\n')[0] || (err as Error).message.split('\n')[0]}`);
+      }
+    }
+
+    if (opts.chownToTarget && isRoot) {
+      const ownerSpec = `${this.targetUid}:${this.targetGid}`;
+      try {
+        if (opts.recursive) {
+          await execFileAsync(
+            'find',
+            [dirPath, '-name', 'node_modules', '-prune', '-o', '-exec', 'chown', ownerSpec, '{}', '+'],
+            { timeout: 20000 }
+          );
+        } else {
+          await execFileAsync('chown', [ownerSpec, dirPath], { timeout: 10000 });
+        }
+        actions.push(`Ownership ${ownerSpec} aplicado em "${dirPath}"`);
+      } catch (err) {
+        actions.push(`chown ${ownerSpec} ignorado em "${dirPath}": ${(err as Error).message.split('\n')[0]}`);
+      }
+    }
+
+    return actions;
+  }
+
+  /**
+   * Reparo sob demanda de permissões de workspace, worktrees e locks git para agentes não-root.
+   */
+  public async healWorkspacePermissions(options: WorkspaceHealOptions): Promise<WorkspaceHealResult> {
+    const timestamp = new Date().toISOString();
+    const actions: string[] = [];
+    const targets: string[] = [];
+
+    let project: string | undefined;
+    let explicitPath: string | null = null;
+
+    if (options.project) {
+      const cleanProj = options.project.trim();
+      if (!/^[a-zA-Z0-9._-]+$/.test(cleanProj) || cleanProj === '.' || cleanProj === '..') {
+        return {
+          success: false,
+          targets: [],
+          actions: ['Nome de projeto inválido rejeitado por segurança'],
+          verifiedWritable: false,
+          rejected: true,
+          timestamp
+        };
+      }
+      project = cleanProj;
+    }
+
+    if (options.path) {
+      explicitPath = this.resolveSafeWorkspaceSubpath(options.path);
+      if (!explicitPath) {
+        return {
+          success: false,
+          targets: [],
+          actions: ['Caminho fora de /workspace rejeitado por segurança'],
+          verifiedWritable: false,
+          rejected: true,
+          timestamp
+        };
+      }
+      if (!project) {
+        project = this.extractProjectName(explicitPath);
+      }
+    }
+
+    if (!project && !explicitPath) {
+      return {
+        success: false,
+        targets: [],
+        actions: ['Informe project ou path dentro do workspace'],
+        verifiedWritable: false,
+        rejected: true,
+        timestamp
+      };
+    }
+
+    const planned: Array<{ dir: string; recursive: boolean; chownToTarget: boolean }> = [];
+    const seen = new Set<string>();
+    const addPlan = (dir: string, recursive: boolean, chownToTarget: boolean) => {
+      const resolved = path.resolve(dir);
+      if (seen.has(resolved) || !fs.existsSync(resolved)) return;
+      seen.add(resolved);
+      planned.push({ dir: resolved, recursive, chownToTarget });
+    };
+
+    if (explicitPath) {
+      const isWorktreeOrGit =
+        explicitPath.startsWith(`${this.worktreesRoot}${path.sep}`) ||
+        explicitPath.includes(`${path.sep}.git`);
+      addPlan(explicitPath, isWorktreeOrGit, isWorktreeOrGit);
+    }
+
+    if (project) {
+      // Garante diretório raiz .worktrees gravável (não-recursivo)
+      if (fs.existsSync(this.worktreesRoot)) {
+        addPlan(this.worktreesRoot, false, false);
+      }
+      // Worktrees do projeto
+      addPlan(path.join(this.worktreesRoot, project), true, true);
+      // Metadados .git/worktrees do repositório de referência
+      const refRepo = path.join(this.workspaceRoot, project);
+      addPlan(path.join(refRepo, '.git', 'worktrees'), true, true);
+      addPlan(path.join(refRepo, '.git'), false, false);
+      addPlan(refRepo, false, false);
+    }
+
+    if (planned.length === 0) {
+      return {
+        success: false,
+        project,
+        targets: [],
+        actions: [`Nenhum diretório existente encontrado para ${explicitPath || project}`],
+        verifiedWritable: false,
+        timestamp
+      };
+    }
+
+    for (const item of planned) {
+      targets.push(item.dir);
+      const stepActions = await this.applyPermissionsSafe(item.dir, {
+        recursive: item.recursive,
+        chownToTarget: item.chownToTarget
+      });
+      actions.push(...stepActions);
+    }
+
+    // Opcionalmente remove index.lock órfão (> 60s)
+    if (options.fixGitLock !== false && project) {
+      const refRepo = path.join(this.workspaceRoot, project);
+      if (fs.existsSync(path.join(refRepo, '.git', 'index.lock'))) {
+        const lockRes = await this.playbookFixGitIndexLock(refRepo);
+        actions.push(...lockRes.actions);
+      }
+    }
+
+    // Verifica se os alvos críticos (explicitPath, .worktrees/<project>, .git/worktrees) estão graváveis por uid alvo
+    const verifyTargets = targets.filter(
+      t =>
+        t === explicitPath ||
+        (project && (t === path.join(this.worktreesRoot, project) || t === path.join(this.workspaceRoot, project, '.git', 'worktrees')))
+    );
+    const toVerify = verifyTargets.length > 0 ? verifyTargets : targets;
+    const failedVerify = toVerify.filter(t => !this.isWritableForTargetAgent(t));
+
+    if (failedVerify.length > 0) {
+      actions.push(`Diretório "${failedVerify[0]}" continua sem permissão de escrita para uid ${this.targetUid}`);
+      return {
+        success: false,
+        project,
+        targets,
+        actions,
+        verifiedWritable: false,
+        timestamp
+      };
+    }
+
+    return {
+      success: true,
+      project,
+      targets,
+      actions,
+      verifiedWritable: true,
+      timestamp
+    };
+  }
+
+  /**
+   * Playbook 1: Correção de permissões de escrita (chmod a+rwX + chown em worktrees/.git/worktrees)
    */
   public async playbookFixPermissions(targetPath: string): Promise<{ success: boolean; actions: string[] }> {
     const actions: string[] = [];
     try {
-      // Validação de segurança: apenas subpastas de /workspace
-      const normalized = path.resolve(targetPath);
-      if (!normalized.startsWith('/workspace')) {
+      const normalized = this.resolveSafeWorkspaceSubpath(targetPath);
+      if (!normalized) {
         return { success: false, actions: ['Caminho fora de /workspace rejeitado por segurança'] };
       }
 
       if (!fs.existsSync(normalized)) {
-        return { success: false, actions: [`Caminho inexistente: \"${normalized}\"`] };
+        return { success: false, actions: [`Caminho inexistente: "${normalized}"`] };
       }
 
-      try {
-        await execAsync(`chmod -R a+rw "${normalized}" 2>/dev/null || chmod a+rw "${normalized}"`, { timeout: 15000 });
-      } catch (err) {
-        actions.push(`chmod falhou em "${normalized}": ${(err as Error).message.split('\n')[0]}`);
-      }
-
-      try {
-        fs.accessSync(normalized, fs.constants.W_OK);
-      } catch {
-        actions.push(`Diretório "${normalized}" continua sem permissão de escrita`);
+      const healResult = await this.healWorkspacePermissions({ path: normalized, fixGitLock: false });
+      actions.push(...healResult.actions);
+      if (!healResult.success) {
         return { success: false, actions };
       }
-      actions.push(`Permissões a+rw aplicadas com sucesso em "${normalized}"`);
       return { success: true, actions };
     } catch (err) {
       actions.push(`Falha ao aplicar chmod: ${(err as Error).message}`);

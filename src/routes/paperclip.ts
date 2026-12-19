@@ -152,6 +152,32 @@ paperclipRouter.post('/remediation/execute', async (req: Request, res: Response)
 });
 
 /**
+ * POST /api/paperclip/remediation/workspace-heal
+ * Reparo sob demanda de permissões de workspace, .worktrees/<projeto>, .git/worktrees e index.lock
+ */
+paperclipRouter.post('/remediation/workspace-heal', async (req: Request, res: Response) => {
+  const { project, path: targetPath, fixGitLock } = req.body || {};
+  if (!project && !targetPath) {
+    return res.status(400).json({ success: false, error: 'Informe ao menos "project" ou "path"' });
+  }
+
+  try {
+    const result = await paperclipService.autoRemediationService.healWorkspacePermissions({
+      project: typeof project === 'string' ? project : undefined,
+      path: typeof targetPath === 'string' ? targetPath : undefined,
+      fixGitLock: typeof fixGitLock === 'boolean' ? fixGitLock : true
+    });
+    if (result.rejected) {
+      return res.status(400).json({ success: false, result });
+    }
+    return res.json({ success: result.success, result });
+  } catch (err: unknown) {
+    const error = err instanceof Error ? err.message : String(err);
+    return res.status(500).json({ success: false, error });
+  }
+});
+
+/**
  * GET /api/paperclip/remediation/history
  * Retorna o histórico de remediações recentes executadas pelo Kraken SRE
  */
