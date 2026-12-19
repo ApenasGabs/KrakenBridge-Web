@@ -71,6 +71,7 @@ export interface PaperclipIssue {
     title: string;
     status: string;
   }>;
+  blockedByIssueIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
