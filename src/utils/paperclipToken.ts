@@ -29,7 +29,7 @@ export const getPaperclipApiToken = (): string => {
   return '';
 };
 
-function safeEqual(a: string, b: string): boolean {
+const safeEqual = (a: string, b: string): boolean => {
   const bufA = Buffer.from(a, 'utf8');
   const bufB = Buffer.from(b, 'utf8');
   if (bufA.length !== bufB.length) return false;
@@ -39,10 +39,10 @@ function safeEqual(a: string, b: string): boolean {
 /**
  * Valida se um Bearer token pertence ao operador Paperclip configurado ou a um agente ativo da empresa.
  */
-export async function verifyPaperclipAgentToken(
+export const verifyPaperclipAgentToken = async (
   token: string,
   options: { paperclipUrl?: string; companyId?: string; configuredToken?: string } = {}
-): Promise<boolean> {
+): Promise<boolean> => {
   const trimmed = (token || '').trim();
   if (!trimmed) return false;
 
