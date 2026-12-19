@@ -5,6 +5,16 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.64.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.63.1...v1.64.0) (2026-12-19)
+
+### ✨ Features
+
+* **sre:** add workspace-heal endpoint and surgical worktree permission fix (Refs [#268](https://github.com/ApenasGabs/KrakenBridge-Web/issues/268)) ([3a49ab9](https://github.com/ApenasGabs/KrakenBridge-Web/commit/3a49ab987e5377727db6ed585f1dbe09cccce45e))
+
+### 🐛 Bug Fixes
+
+* **sre:** prevent symlink escape, validate route inputs and expand PT-BR detection (Refs [#268](https://github.com/ApenasGabs/KrakenBridge-Web/issues/268)) ([3e278d9](https://github.com/ApenasGabs/KrakenBridge-Web/commit/3e278d9aad8a72530283fcc706646029ac3719e7))
+
 ## [1.63.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.63.0...v1.63.1) (2026-12-19)
 
 ### 🐛 Bug Fixes
