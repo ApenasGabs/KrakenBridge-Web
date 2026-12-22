@@ -5,6 +5,16 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.65.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.64.1...v1.65.0) (2026-12-22)
+
+### ✨ Features
+
+* **mcp:** permitir incluir e remover servidor MCP por URL pelo menu (Refs [#272](https://github.com/ApenasGabs/KrakenBridge-Web/issues/272)) ([75c0106](https://github.com/ApenasGabs/KrakenBridge-Web/commit/75c0106a7f984ca7787bb608740df5c16a8a8ff0))
+
+### 🐛 Bug Fixes
+
+* **mcp:** aplicar ajustes de revisão de segurança, UX e acessibilidade (Refs [#272](https://github.com/ApenasGabs/KrakenBridge-Web/issues/272)) ([6b4e8af](https://github.com/ApenasGabs/KrakenBridge-Web/commit/6b4e8afe9a17c03363d1724f6dbaa9727abd39e1))
+
 ## [1.64.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.64.0...v1.64.1) (2026-12-19)
 
 ### 🐛 Bug Fixes
