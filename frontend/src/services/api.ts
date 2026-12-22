@@ -219,6 +219,42 @@ export const api = {
     return res.json();
   },
 
+  async addMcpServer(payload: {
+    name: string;
+    url: string;
+    token?: string;
+    headers?: Record<string, string>;
+    description?: string;
+  }): Promise<{ success: boolean; server?: McpServer; message?: string; error?: string }> {
+    const res = await fetchWithAuth(`${getApiBase()}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({} as Record<string, unknown>));
+    if (!res.ok) {
+      return {
+        success: false,
+        error: String(data?.error || data?.message || `Erro HTTP ${res.status}`)
+      };
+    }
+    return data as { success: boolean; server?: McpServer; message?: string; error?: string };
+  },
+
+  async removeMcpServer(name: string): Promise<{ success: boolean; message?: string; error?: string }> {
+    const res = await fetchWithAuth(`${getApiBase()}/mcp/${encodeURIComponent(name)}`, {
+      method: 'DELETE'
+    });
+    const data = await res.json().catch(() => ({} as Record<string, unknown>));
+    if (!res.ok) {
+      return {
+        success: false,
+        error: String(data?.error || data?.message || `Erro HTTP ${res.status}`)
+      };
+    }
+    return data as { success: boolean; message?: string; error?: string };
+  },
+
   async getAuthStatus(): Promise<AuthStatus> {
     const res = await fetch(`${getApiBase()}/auth/status`, { headers: authHeaders() });
     return res.json();

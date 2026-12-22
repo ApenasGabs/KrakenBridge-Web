@@ -36,3 +36,22 @@ export interface McpExchangeResponse {
   message: string;
   tokenSet?: boolean;
 }
+
+export interface AddMcpServerInput {
+  name: string;
+  url: string;
+  token?: string;
+  headers?: Record<string, string>;
+  description?: string;
+}
+
+export interface AddMcpServerResponse {
+  success: boolean;
+  server: McpServerItem;
+  message: string;
+}
+
+export interface RemoveMcpServerResponse {
+  success: boolean;
+  message: string;
+}

@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { mcpService } from '../services/mcpService.js';
+import { mcpService, McpValidationError } from '../services/mcpService.js';
 
 export const mcpRouter = Router();
 
@@ -10,6 +10,34 @@ mcpRouter.get('/', async (_req: Request, res: Response) => {
     res.json({ servers });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// POST /api/mcp - Cadastra um novo servidor MCP remoto por URL
+mcpRouter.post('/', async (req: Request, res: Response) => {
+  try {
+    const { name, url, token, headers, description } = req.body || {};
+    const result = await mcpService.addRemoteServer({ name, url, token, headers, description });
+    res.status(201).json(result);
+  } catch (err) {
+    if (err instanceof McpValidationError) {
+      return res.status(err.statusCode).json({ success: false, error: err.message });
+    }
+    res.status(500).json({ success: false, error: (err as Error).message });
+  }
+});
+
+// DELETE /api/mcp/:server - Remove um servidor MCP configurado
+mcpRouter.delete('/:server', async (req: Request, res: Response) => {
+  try {
+    const serverName = req.params.server as string;
+    const result = await mcpService.removeServer(serverName);
+    res.json(result);
+  } catch (err) {
+    if (err instanceof McpValidationError) {
+      return res.status(err.statusCode).json({ success: false, error: err.message });
+    }
+    res.status(500).json({ success: false, error: (err as Error).message });
   }
 });
 
