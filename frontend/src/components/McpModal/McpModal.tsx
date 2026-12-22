@@ -1,20 +1,24 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import type { McpServer } from '../../types';
 import { api } from '../../services/api';
-import { 
-  Boxes, 
-  X, 
-  RotateCw, 
-  Globe, 
-  Terminal, 
-  CheckCircle, 
-  PowerOff, 
+import {
+  Boxes,
+  X,
+  RotateCw,
+  Globe,
+  Terminal,
+  CheckCircle,
+  PowerOff,
   Sparkles,
   ExternalLink,
   Key,
   AlertCircle,
   Check,
-  ShieldCheck
+  ShieldCheck,
+  Plus,
+  Trash2,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 interface McpModalProps {
@@ -22,10 +26,29 @@ interface McpModalProps {
   onClose: () => void;
 }
 
+interface CustomHeaderRow {
+  key: string;
+  value: string;
+}
+
 export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
   const [servers, setServers] = useState<McpServer[]>([]);
   const [loading, setLoading] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+
+  // Estados do Formulário de Adicionar MCP por URL
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newUrl, setNewUrl] = useState('');
+  const [newToken, setNewToken] = useState('');
+  const [showToken, setShowToken] = useState(false);
+  const [customHeaders, setCustomHeaders] = useState<CustomHeaderRow[]>([]);
+  const [addSubmitting, setAddSubmitting] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [addSuccess, setAddSuccess] = useState<string | null>(null);
 
   // Estados de Autenticação OAuth / PIN / Token
   const [authServer, setAuthServer] = useState<McpServer | null>(null);
@@ -66,7 +89,113 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
+  const resetAddForm = () => {
+    setNewName('');
+    setNewUrl('');
+    setNewToken('');
+    setShowToken(false);
+    setCustomHeaders([]);
+    setAddError(null);
+    setAddSuccess(null);
+  };
+
+  const handleToggleAddForm = () => {
+    setShowAddForm((prev) => {
+      const next = !prev;
+      if (next) {
+        handleCloseAuth();
+        setAddError(null);
+        setAddSuccess(null);
+      } else {
+        resetAddForm();
+      }
+      return next;
+    });
+  };
+
+  const handleAddHeaderRow = () => {
+    setCustomHeaders((prev) => [...prev, { key: '', value: '' }]);
+  };
+
+  const handleUpdateHeaderRow = (index: number, field: 'key' | 'value', val: string) => {
+    setCustomHeaders((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: val } : row)));
+  };
+
+  const handleRemoveHeaderRow = (index: number) => {
+    setCustomHeaders((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmitAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = newName.trim();
+    const trimmedUrl = newUrl.trim();
+    if (!trimmedName) {
+      setAddError('Informe um nome identificador para o servidor MCP.');
+      return;
+    }
+    if (!trimmedUrl) {
+      setAddError('Informe a URL do servidor MCP (http:// ou https://).');
+      return;
+    }
+
+    const headersObj: Record<string, string> = {};
+    for (const row of customHeaders) {
+      const k = row.key.trim();
+      const v = row.value.trim();
+      if (k && v) {
+        headersObj[k] = v;
+      }
+    }
+
+    setAddSubmitting(true);
+    setAddError(null);
+    setAddSuccess(null);
+
+    try {
+      const res = await api.addMcpServer({
+        name: trimmedName,
+        url: trimmedUrl,
+        ...(newToken.trim() ? { token: newToken.trim() } : {}),
+        ...(Object.keys(headersObj).length > 0 ? { headers: headersObj } : {})
+      });
+      if (res.success) {
+        setAddSuccess(res.message || `Servidor MCP "${trimmedName}" adicionado com sucesso!`);
+        await fetchServers();
+        setTimeout(() => {
+          resetAddForm();
+          setShowAddForm(false);
+        }, 900);
+      } else {
+        setAddError(res.error || 'Não foi possível adicionar o servidor MCP.');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro de comunicação ao adicionar servidor MCP';
+      setAddError(msg);
+    } finally {
+      setAddSubmitting(false);
+    }
+  };
+
+  const handleRemoveServer = async (name: string) => {
+    setRemoving(name);
+    setListError(null);
+    try {
+      const res = await api.removeMcpServer(name);
+      if (res.success) {
+        setConfirmRemove(null);
+        await fetchServers();
+      } else {
+        setListError(res.error || `Falha ao remover o servidor "${name}".`);
+      }
+    } catch (err: unknown) {
+      setListError(err instanceof Error ? err.message : 'Erro ao remover servidor MCP');
+    } finally {
+      setRemoving(null);
+    }
+  };
+
   const handleOpenAuth = async (server: McpServer) => {
+    setShowAddForm(false);
     setAuthServer(server);
     setAuthInput('');
     setAuthError(null);
@@ -138,8 +267,19 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
+              type="button"
+              data-testid="mcp-add-btn"
+              onClick={handleToggleAddForm}
+              className={`btn btn-xs gap-1 ${showAddForm ? 'btn-ghost' : 'btn-primary'}`}
+              title="Adicionar novo servidor MCP por URL"
+            >
+              {showAddForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{showAddForm ? 'Fechar' : 'Adicionar URL'}</span>
+            </button>
+            <button
+              type="button"
               onClick={fetchServers}
               className={`btn btn-ghost btn-xs btn-circle ${loading ? 'animate-spin' : ''}`}
               title="Recarregar servidores MCP"
@@ -147,6 +287,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
               <RotateCw className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               data-testid="mcp-modal-close"
               onClick={onClose}
               className="btn btn-ghost btn-xs btn-circle text-base-content/70 hover:text-error"
@@ -155,6 +296,196 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
             </button>
           </div>
         </div>
+
+        {/* Formulário Inline para Adicionar Servidor MCP por URL */}
+        {showAddForm && (
+          <div
+            data-testid="mcp-add-form"
+            className="my-4 p-4 rounded-2xl bg-base-200/90 border border-primary/40 shadow-inner space-y-3 animate-in fade-in slide-in-from-top-2 duration-150"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-base-300">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
+                  <Globe className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-xs text-base-content">
+                    Adicionar servidor MCP por URL
+                  </h4>
+                  <p className="text-[11px] text-base-content/60">
+                    Conecte um servidor MCP remoto (Streamable HTTP / SSE) direto pelo menu.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleAddForm}
+                className="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-base-content"
+                title="Fechar formulário"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {addError && (
+              <div data-testid="mcp-add-error" className="alert alert-error text-xs py-2 px-3 flex items-center gap-2 rounded-xl">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{addError}</span>
+              </div>
+            )}
+
+            {addSuccess && (
+              <div data-testid="mcp-add-success" className="alert alert-success text-xs py-2 px-3 flex items-center gap-2 rounded-xl">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>{addSuccess}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitAdd} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="mcp-add-name" className="block text-[11px] font-semibold text-base-content/70 mb-1">
+                    Nome do servidor *
+                  </label>
+                  <input
+                    id="mcp-add-name"
+                    data-testid="mcp-add-name"
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="ex: meu-mcp"
+                    className="input input-sm input-bordered w-full font-mono text-xs bg-base-100"
+                    autoFocus
+                  />
+                  <span className="text-[10px] text-base-content/50 mt-0.5 block">
+                    Letras, números, hífen, ponto ou sublinhado.
+                  </span>
+                </div>
+
+                <div>
+                  <label htmlFor="mcp-add-url" className="block text-[11px] font-semibold text-base-content/70 mb-1">
+                    URL do servidor MCP *
+                  </label>
+                  <input
+                    id="mcp-add-url"
+                    data-testid="mcp-add-url"
+                    type="url"
+                    value={newUrl}
+                    onChange={(e) => setNewUrl(e.target.value)}
+                    placeholder="https://exemplo.com/mcp"
+                    className="input input-sm input-bordered w-full font-mono text-xs bg-base-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="mcp-add-token" className="block text-[11px] font-semibold text-base-content/70 mb-1">
+                  Bearer Token (opcional)
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="mcp-add-token"
+                    data-testid="mcp-add-token"
+                    type={showToken ? 'text' : 'password'}
+                    value={newToken}
+                    onChange={(e) => setNewToken(e.target.value)}
+                    placeholder="Opcional: enviado em Authorization: Bearer ..."
+                    className="input input-sm input-bordered w-full font-mono text-xs bg-base-100 pr-9"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowToken((prev) => !prev)}
+                    className="btn btn-ghost btn-xs btn-circle absolute right-1 text-base-content/60"
+                    title={showToken ? 'Ocultar token' : 'Mostrar token'}
+                  >
+                    {showToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Headers HTTP Customizados */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-base-content/70">
+                    Headers HTTP customizados (opcional)
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="mcp-add-header-row"
+                    onClick={handleAddHeaderRow}
+                    className="btn btn-ghost btn-xs gap-1 text-[11px] text-primary"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Adicionar header</span>
+                  </button>
+                </div>
+
+                {customHeaders.map((row, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={row.key}
+                      onChange={(e) => handleUpdateHeaderRow(idx, 'key', e.target.value)}
+                      placeholder="Header (ex: X-API-Key)"
+                      className="input input-xs input-bordered flex-1 font-mono bg-base-100"
+                    />
+                    <input
+                      type="text"
+                      value={row.value}
+                      onChange={(e) => handleUpdateHeaderRow(idx, 'value', e.target.value)}
+                      placeholder="Valor"
+                      className="input input-xs input-bordered flex-1 font-mono bg-base-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveHeaderRow(idx)}
+                      className="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-error"
+                      title="Remover header"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleToggleAddForm}
+                  className="btn btn-xs btn-ghost"
+                  disabled={addSubmitting}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  data-testid="mcp-add-submit"
+                  className="btn btn-xs btn-primary gap-1 font-semibold"
+                  disabled={addSubmitting || !newName.trim() || !newUrl.trim()}
+                >
+                  {addSubmitting ? (
+                    <RotateCw className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Plus className="w-3 h-3" />
+                  )}
+                  <span>Salvar MCP</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {listError && (
+          <div className="mt-3 alert alert-error text-xs py-2 px-3 flex items-center justify-between gap-2 rounded-xl">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{listError}</span>
+            </div>
+            <button type="button" onClick={() => setListError(null)} className="btn btn-ghost btn-xs btn-circle">
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
 
         {/* Modal / Card Inline de Autenticação Manual via PIN / Token */}
         {authServer && (
@@ -278,14 +609,14 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                         : 'bg-base-200/20 border-base-300/40 opacity-60'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-3 mb-2">
-                    <div className="flex items-center gap-2">
-                      <div className={`p-1.5 rounded-lg ${isError ? 'bg-error/10 text-error' : isHttp ? 'bg-info/10 text-info' : 'bg-secondary/10 text-secondary'}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className={`p-1.5 rounded-lg shrink-0 ${isError ? 'bg-error/10 text-error' : isHttp ? 'bg-info/10 text-info' : 'bg-secondary/10 text-secondary'}`}>
                         {isError ? <AlertCircle className="w-4 h-4" /> : isHttp ? <Globe className="w-4 h-4" /> : <Terminal className="w-4 h-4" />}
                       </div>
-                      <div>
-                        <div className="font-semibold text-xs flex items-center gap-1.5 text-base-content">
-                          {server.name}
+                      <div className="min-w-0">
+                        <div className="font-semibold text-xs flex flex-wrap items-center gap-1.5 text-base-content">
+                          <span className="truncate">{server.name}</span>
                           <span className="badge badge-xs badge-outline font-mono">
                             {server.type}
                           </span>
@@ -308,7 +639,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       {/* Botão de Autenticação / Troca de Token */}
                       {(isHttp || needsAuth || isAuth) && (
                         <button
@@ -323,6 +654,38 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                         >
                           <Key className="w-3 h-3" />
                           <span>{isAuth ? 'Trocar Token' : 'Autenticar'}</span>
+                        </button>
+                      )}
+
+                      {confirmRemove === server.name ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            data-testid={`mcp-remove-confirm-${server.name}`}
+                            onClick={() => handleRemoveServer(server.name)}
+                            disabled={removing === server.name}
+                            className="btn btn-xs btn-error text-[11px]"
+                          >
+                            {removing === server.name ? <RotateCw className="w-3 h-3 animate-spin" /> : 'Confirmar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemove(null)}
+                            disabled={removing === server.name}
+                            className="btn btn-xs btn-ghost text-[11px]"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`mcp-remove-${server.name}`}
+                          onClick={() => setConfirmRemove(server.name)}
+                          className="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-error"
+                          title={`Remover servidor MCP ${server.name}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
 

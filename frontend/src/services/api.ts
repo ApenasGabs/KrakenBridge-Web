@@ -219,6 +219,29 @@ export const api = {
     return res.json();
   },
 
+  async addMcpServer(payload: {
+    name: string;
+    url: string;
+    token?: string;
+    headers?: Record<string, string>;
+    description?: string;
+  }): Promise<{ success: boolean; server?: McpServer; message?: string; error?: string }> {
+    const res = await fetch(`${getApiBase()}/mcp`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    return res.json();
+  },
+
+  async removeMcpServer(name: string): Promise<{ success: boolean; message?: string; error?: string }> {
+    const res = await fetch(`${getApiBase()}/mcp/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+      headers: authHeaders()
+    });
+    return res.json();
+  },
+
   async getAuthStatus(): Promise<AuthStatus> {
     const res = await fetch(`${getApiBase()}/auth/status`, { headers: authHeaders() });
     return res.json();

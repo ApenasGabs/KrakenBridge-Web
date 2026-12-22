@@ -143,4 +143,77 @@ describe('McpService - SQLite MCP Provisioning (Issue #48)', () => {
       delete process.env.CLAUDE_USER_CONFIG_FILE;
     }
   });
+
+  it('deve cadastrar servidor MCP remoto por URL em mcp_config.json e sincronizar em .claude.json (#272)', async () => {
+    const claudeConfigPath = path.join(testRoot, '.claude.json');
+    process.env.CLAUDE_USER_CONFIG_FILE = claudeConfigPath;
+
+    try {
+      const res = await mcpService.addRemoteServer({
+        name: 'meu-mcp-remoto',
+        url: 'https://mcp.example.com/sse',
+        token: 'secret-token-123',
+        headers: { 'X-Custom-Header': 'valor-teste' }
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.server.name).toBe('meu-mcp-remoto');
+      expect(res.server.type).toBe('http');
+      expect(res.server.status).toBe('enabled');
+      expect(res.server.authStatus).toBe('authenticated');
+
+      const config = await mcpService.readConfig();
+      expect(config.mcpServers?.['meu-mcp-remoto']?.url).toBe('https://mcp.example.com/sse');
+      expect(config.mcpServers?.['meu-mcp-remoto']?.serverUrl).toBe('https://mcp.example.com/sse');
+      expect(config.mcpServers?.['meu-mcp-remoto']?.headers?.Authorization).toBe('Bearer secret-token-123');
+      expect(config.mcpServers?.['meu-mcp-remoto']?.headers?.['X-Custom-Header']).toBe('valor-teste');
+
+      const claudeConfig = JSON.parse(fs.readFileSync(claudeConfigPath, 'utf8'));
+      expect(claudeConfig.mcpServers?.['meu-mcp-remoto']?.type).toBe('http');
+      expect(claudeConfig.mcpServers?.['meu-mcp-remoto']?.url).toBe('https://mcp.example.com/sse');
+      expect(claudeConfig.mcpServers?.['meu-mcp-remoto']?.headers?.Authorization).toBe('Bearer secret-token-123');
+    } finally {
+      delete process.env.CLAUDE_USER_CONFIG_FILE;
+    }
+  });
+
+  it('deve rejeitar nome inválido, URL não-HTTP e servidor duplicado em addRemoteServer (#272)', async () => {
+    await expect(
+      mcpService.addRemoteServer({ name: 'nome invalido!', url: 'https://mcp.example.com' })
+    ).rejects.toThrow(/Nome inválido/i);
+
+    await expect(
+      mcpService.addRemoteServer({ name: 'mcp-ruim', url: 'file:///etc/passwd' })
+    ).rejects.toThrow(/protocolo http:\/\/ ou https:\/\//i);
+
+    await mcpService.addRemoteServer({ name: 'mcp-dup', url: 'https://mcp.example.com/v1' });
+    await expect(
+      mcpService.addRemoteServer({ name: 'mcp-dup', url: 'https://mcp.example.com/v2' })
+    ).rejects.toThrow(/Já existe um servidor MCP/i);
+  });
+
+  it('deve remover servidor MCP de mcp_config.json e .claude.json (#272)', async () => {
+    const claudeConfigPath = path.join(testRoot, '.claude.json');
+    process.env.CLAUDE_USER_CONFIG_FILE = claudeConfigPath;
+
+    try {
+      await mcpService.addRemoteServer({
+        name: 'mcp-temporario',
+        url: 'https://temp.example.com/mcp'
+      });
+
+      const removed = await mcpService.removeServer('mcp-temporario');
+      expect(removed.success).toBe(true);
+
+      const config = await mcpService.readConfig();
+      expect(config.mcpServers?.['mcp-temporario']).toBeUndefined();
+
+      const claudeConfig = JSON.parse(fs.readFileSync(claudeConfigPath, 'utf8'));
+      expect(claudeConfig.mcpServers?.['mcp-temporario']).toBeUndefined();
+
+      await expect(mcpService.removeServer('mcp-temporario')).rejects.toThrow(/não encontrado/i);
+    } finally {
+      delete process.env.CLAUDE_USER_CONFIG_FILE;
+    }
+  });
 });
