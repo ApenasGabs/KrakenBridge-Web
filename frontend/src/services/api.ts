@@ -226,20 +226,33 @@ export const api = {
     headers?: Record<string, string>;
     description?: string;
   }): Promise<{ success: boolean; server?: McpServer; message?: string; error?: string }> {
-    const res = await fetch(`${getApiBase()}/mcp`, {
+    const res = await fetchWithAuth(`${getApiBase()}/mcp`, {
       method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    return res.json();
+    const data = await res.json().catch(() => ({} as Record<string, unknown>));
+    if (!res.ok) {
+      return {
+        success: false,
+        error: String(data?.error || data?.message || `Erro HTTP ${res.status}`)
+      };
+    }
+    return data as { success: boolean; server?: McpServer; message?: string; error?: string };
   },
 
   async removeMcpServer(name: string): Promise<{ success: boolean; message?: string; error?: string }> {
-    const res = await fetch(`${getApiBase()}/mcp/${encodeURIComponent(name)}`, {
-      method: 'DELETE',
-      headers: authHeaders()
+    const res = await fetchWithAuth(`${getApiBase()}/mcp/${encodeURIComponent(name)}`, {
+      method: 'DELETE'
     });
-    return res.json();
+    const data = await res.json().catch(() => ({} as Record<string, unknown>));
+    if (!res.ok) {
+      return {
+        success: false,
+        error: String(data?.error || data?.message || `Erro HTTP ${res.status}`)
+      };
+    }
+    return data as { success: boolean; message?: string; error?: string };
   },
 
   async getAuthStatus(): Promise<AuthStatus> {

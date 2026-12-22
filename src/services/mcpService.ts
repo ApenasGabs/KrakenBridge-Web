@@ -19,6 +19,10 @@ const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
 const MCP_SERVER_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const hasOwn = (obj: Record<string, unknown> | undefined, key: string): boolean =>
+  Boolean(obj && Object.prototype.hasOwnProperty.call(obj, key));
 
 export class McpValidationError extends Error {
   statusCode: number;
@@ -494,7 +498,7 @@ export const removeServerFromClaudeConfig = (
   config: Record<string, unknown>,
   serverName: string
 ): { nextConfig: Record<string, unknown>; changed: boolean } => {
-  if (!isPlainRecord(config.mcpServers) || !(serverName in config.mcpServers)) {
+  if (!isPlainRecord(config.mcpServers) || !hasOwn(config.mcpServers, serverName)) {
     return { nextConfig: config, changed: false };
   }
   const existingServers = { ...config.mcpServers };
@@ -633,7 +637,7 @@ class McpService {
     if (!name) {
       throw new McpValidationError('Nome do servidor MCP é obrigatório.', 400);
     }
-    if (!MCP_SERVER_NAME_REGEX.test(name)) {
+    if (!MCP_SERVER_NAME_REGEX.test(name) || FORBIDDEN_OBJECT_KEYS.has(name)) {
       throw new McpValidationError(
         'Nome inválido. Use apenas letras, números, ponto, hífen ou sublinhado (máx. 64 caracteres, começando com letra ou número).',
         400
@@ -666,7 +670,7 @@ class McpService {
       for (const [rawKey, rawVal] of Object.entries(input.headers)) {
         const key = rawKey.trim();
         if (!key) continue;
-        if (/[\r\n:]/.test(key)) {
+        if (FORBIDDEN_OBJECT_KEYS.has(key) || /[\r\n:]/.test(key)) {
           throw new McpValidationError(`Nome de header inválido: "${key}".`, 400);
         }
         if (typeof rawVal !== 'string' || /[\r\n]/.test(rawVal)) {
@@ -681,14 +685,22 @@ class McpService {
 
     if (typeof input?.token === 'string' && input.token.trim()) {
       const cleanToken = extractAuthCodeOrToken(input.token);
+      if (/[\r\n]/.test(cleanToken)) {
+        throw new McpValidationError('Token inválido: não pode conter quebras de linha.', 400);
+      }
       if (cleanToken) {
+        for (const existingKey of Object.keys(mergedHeaders)) {
+          if (existingKey.toLowerCase() === 'authorization') {
+            delete mergedHeaders[existingKey];
+          }
+        }
         mergedHeaders['Authorization'] = `Bearer ${cleanToken}`;
       }
     }
 
     const config = await this.readConfig();
     if (!config.mcpServers) config.mcpServers = {};
-    if (config.mcpServers[name]) {
+    if (hasOwn(config.mcpServers, name)) {
       throw new McpValidationError(`Já existe um servidor MCP configurado com o nome "${name}".`, 409);
     }
 
@@ -727,7 +739,7 @@ class McpService {
       console.warn(`[McpService] Falha ao sincronizar "${name}" em .claude.json:`, (syncErr as Error).message);
     }
 
-    const hasAuth = Boolean(mergedHeaders['Authorization']);
+    const hasAuth = Object.keys(mergedHeaders).some((k) => k.toLowerCase() === 'authorization');
     const server: McpServerItem = {
       name,
       type: 'http',
@@ -746,12 +758,12 @@ class McpService {
 
   async removeServer(rawName: string): Promise<RemoveMcpServerResponse> {
     const name = typeof rawName === 'string' ? rawName.trim() : '';
-    if (!name || !MCP_SERVER_NAME_REGEX.test(name)) {
+    if (!name || !MCP_SERVER_NAME_REGEX.test(name) || FORBIDDEN_OBJECT_KEYS.has(name)) {
       throw new McpValidationError('Nome do servidor MCP inválido.', 400);
     }
 
     const config = await this.readConfig();
-    if (!config.mcpServers || !config.mcpServers[name]) {
+    if (!config.mcpServers || !hasOwn(config.mcpServers, name)) {
       throw new McpValidationError(`Servidor MCP "${name}" não encontrado.`, 404);
     }
 
@@ -779,7 +791,7 @@ class McpService {
 
   async toggle(name: string, enable: boolean): Promise<{ success: boolean; error?: string }> {
     const trimmedName = typeof name === 'string' ? name.trim() : '';
-    if (!trimmedName || !MCP_SERVER_NAME_REGEX.test(trimmedName)) {
+    if (!trimmedName || !MCP_SERVER_NAME_REGEX.test(trimmedName) || FORBIDDEN_OBJECT_KEYS.has(trimmedName)) {
       return { success: false, error: 'Nome de servidor MCP inválido' };
     }
     const action = enable ? 'enable' : 'disable';
@@ -790,7 +802,7 @@ class McpService {
       console.warn(`[McpService] Falha ao executar agy mcp ${action}:`, (e as Error).message);
       try {
         const config = await this.readConfig();
-        if (config.mcpServers && config.mcpServers[trimmedName]) {
+        if (config.mcpServers && hasOwn(config.mcpServers, trimmedName)) {
           config.mcpServers[trimmedName].disabled = !enable;
           await this.writeConfig(config);
           return { success: true };

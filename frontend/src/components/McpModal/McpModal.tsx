@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { McpServer } from '../../types';
 import { api } from '../../services/api';
 import {
@@ -58,6 +58,20 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
 
+  const addCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const authCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTimers = useCallback(() => {
+    if (addCloseTimerRef.current) {
+      clearTimeout(addCloseTimerRef.current);
+      addCloseTimerRef.current = null;
+    }
+    if (authCloseTimerRef.current) {
+      clearTimeout(authCloseTimerRef.current);
+      authCloseTimerRef.current = null;
+    }
+  }, []);
+
   const fetchServers = useCallback(async () => {
     try {
       setLoading(true);
@@ -70,11 +84,46 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
     }
   }, []);
 
+  const resetAddForm = useCallback(() => {
+    setNewName('');
+    setNewUrl('');
+    setNewToken('');
+    setShowToken(false);
+    setCustomHeaders([]);
+    setAddError(null);
+    setAddSuccess(null);
+  }, []);
+
+  const handleCloseAuth = useCallback(() => {
+    if (authCloseTimerRef.current) {
+      clearTimeout(authCloseTimerRef.current);
+      authCloseTimerRef.current = null;
+    }
+    setAuthServer(null);
+    setAuthData(null);
+    setAuthInput('');
+    setAuthError(null);
+    setAuthSuccess(null);
+  }, []);
+
   useEffect(() => {
     if (isOpen) {
       fetchServers();
+    } else {
+      clearTimers();
+      setShowAddForm(false);
+      resetAddForm();
+      handleCloseAuth();
+      setConfirmRemove(null);
+      setListError(null);
     }
-  }, [isOpen, fetchServers]);
+  }, [isOpen, fetchServers, clearTimers, resetAddForm, handleCloseAuth]);
+
+  useEffect(() => {
+    return () => {
+      clearTimers();
+    };
+  }, [clearTimers]);
 
   const handleToggle = async (server: McpServer) => {
     const nextState = server.status === 'disabled';
@@ -89,17 +138,11 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const resetAddForm = () => {
-    setNewName('');
-    setNewUrl('');
-    setNewToken('');
-    setShowToken(false);
-    setCustomHeaders([]);
-    setAddError(null);
-    setAddSuccess(null);
-  };
-
   const handleToggleAddForm = () => {
+    if (addCloseTimerRef.current) {
+      clearTimeout(addCloseTimerRef.current);
+      addCloseTimerRef.current = null;
+    }
     setShowAddForm((prev) => {
       const next = !prev;
       if (next) {
@@ -142,6 +185,10 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
     for (const row of customHeaders) {
       const k = row.key.trim();
       const v = row.value.trim();
+      if ((k && !v) || (!k && v)) {
+        setAddError('Preencha o nome e o valor de todos os headers customizados ou remova as linhas incompletas.');
+        return;
+      }
       if (k && v) {
         headersObj[k] = v;
       }
@@ -161,9 +208,10 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
       if (res.success) {
         setAddSuccess(res.message || `Servidor MCP "${trimmedName}" adicionado com sucesso!`);
         await fetchServers();
-        setTimeout(() => {
+        addCloseTimerRef.current = setTimeout(() => {
           resetAddForm();
           setShowAddForm(false);
+          addCloseTimerRef.current = null;
         }, 900);
       } else {
         setAddError(res.error || 'Não foi possível adicionar o servidor MCP.');
@@ -209,14 +257,6 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const handleCloseAuth = () => {
-    setAuthServer(null);
-    setAuthData(null);
-    setAuthInput('');
-    setAuthError(null);
-    setAuthSuccess(null);
-  };
-
   const handleSubmitAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authServer || !authInput.trim()) return;
@@ -230,8 +270,9 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
       if (res.success) {
         setAuthSuccess(res.message || 'Servidor autenticado com sucesso!');
         await fetchServers();
-        setTimeout(() => {
+        authCloseTimerRef.current = setTimeout(() => {
           handleCloseAuth();
+          authCloseTimerRef.current = null;
         }, 1200);
       } else {
         setAuthError(res.error || 'Falha ao validar autenticação com o servidor.');
@@ -251,14 +292,14 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
       <div className="modal-box w-11/12 max-w-2xl bg-base-100 border border-base-300 shadow-2xl p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header do Modal */}
-        <div className="flex items-center justify-between pb-3 border-b border-base-300">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-primary/10 text-primary">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-base-300">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-primary/10 text-primary shrink-0">
               <Boxes className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="font-bold text-base flex items-center gap-2">
-                Servidores MCP (Model Context Protocol)
+            <div className="min-w-0">
+              <h3 className="font-bold text-base flex flex-wrap items-center gap-2">
+                <span className="truncate">Servidores MCP (Model Context Protocol)</span>
                 <span className="badge badge-primary badge-sm font-mono">{servers.length}</span>
               </h3>
               <p className="text-xs text-base-content/60">
@@ -280,9 +321,11 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
             </button>
             <button
               type="button"
+              data-testid="mcp-refresh-btn"
               onClick={fetchServers}
               className={`btn btn-ghost btn-xs btn-circle ${loading ? 'animate-spin' : ''}`}
               title="Recarregar servidores MCP"
+              aria-label="Recarregar servidores MCP"
             >
               <RotateCw className="w-3.5 h-3.5" />
             </button>
@@ -291,6 +334,8 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
               data-testid="mcp-modal-close"
               onClick={onClose}
               className="btn btn-ghost btn-xs btn-circle text-base-content/70 hover:text-error"
+              title="Fechar modal de servidores MCP"
+              aria-label="Fechar modal de servidores MCP"
             >
               <X className="w-4 h-4" />
             </button>
@@ -319,9 +364,11 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
               </div>
               <button
                 type="button"
+                data-testid="mcp-add-form-close"
                 onClick={handleToggleAddForm}
                 className="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-base-content"
                 title="Fechar formulário"
+                aria-label="Fechar formulário de adicionar MCP"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -394,9 +441,11 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                   />
                   <button
                     type="button"
+                    data-testid="mcp-add-token-toggle"
                     onClick={() => setShowToken((prev) => !prev)}
                     className="btn btn-ghost btn-xs btn-circle absolute right-1 text-base-content/60"
                     title={showToken ? 'Ocultar token' : 'Mostrar token'}
+                    aria-label={showToken ? 'Ocultar token' : 'Mostrar token'}
                   >
                     {showToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
@@ -423,6 +472,8 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                 {customHeaders.map((row, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <input
+                      data-testid={`mcp-add-header-key-${idx}`}
+                      aria-label={`Nome do header customizado ${idx + 1}`}
                       type="text"
                       value={row.key}
                       onChange={(e) => handleUpdateHeaderRow(idx, 'key', e.target.value)}
@@ -430,6 +481,8 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                       className="input input-xs input-bordered flex-1 font-mono bg-base-100"
                     />
                     <input
+                      data-testid={`mcp-add-header-value-${idx}`}
+                      aria-label={`Valor do header customizado ${idx + 1}`}
                       type="text"
                       value={row.value}
                       onChange={(e) => handleUpdateHeaderRow(idx, 'value', e.target.value)}
@@ -438,9 +491,11 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                     />
                     <button
                       type="button"
+                      data-testid={`mcp-add-header-remove-${idx}`}
                       onClick={() => handleRemoveHeaderRow(idx)}
                       className="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-error"
                       title="Remover header"
+                      aria-label={`Remover header customizado ${idx + 1}`}
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -451,6 +506,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
               <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
+                  data-testid="mcp-add-cancel"
                   onClick={handleToggleAddForm}
                   className="btn btn-xs btn-ghost"
                   disabled={addSubmitting}
@@ -476,12 +532,19 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
         )}
 
         {listError && (
-          <div className="mt-3 alert alert-error text-xs py-2 px-3 flex items-center justify-between gap-2 rounded-xl">
+          <div data-testid="mcp-list-error" className="mt-3 alert alert-error text-xs py-2 px-3 flex items-center justify-between gap-2 rounded-xl">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{listError}</span>
             </div>
-            <button type="button" onClick={() => setListError(null)} className="btn btn-ghost btn-xs btn-circle">
+            <button
+              type="button"
+              data-testid="mcp-list-error-dismiss"
+              onClick={() => setListError(null)}
+              className="btn btn-ghost btn-xs btn-circle"
+              title="Dispensar erro"
+              aria-label="Dispensar mensagem de erro"
+            >
               <X className="w-3 h-3" />
             </button>
           </div>
@@ -670,6 +733,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                           </button>
                           <button
                             type="button"
+                            data-testid={`mcp-remove-cancel-${server.name}`}
                             onClick={() => setConfirmRemove(null)}
                             disabled={removing === server.name}
                             className="btn btn-xs btn-ghost text-[11px]"
@@ -684,6 +748,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose }) => {
                           onClick={() => setConfirmRemove(server.name)}
                           className="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-error"
                           title={`Remover servidor MCP ${server.name}`}
+                          aria-label={`Remover servidor MCP ${server.name}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

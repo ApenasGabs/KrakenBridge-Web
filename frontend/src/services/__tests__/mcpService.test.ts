@@ -189,7 +189,44 @@ describe('McpService - SQLite MCP Provisioning (Issue #48)', () => {
     await mcpService.addRemoteServer({ name: 'mcp-dup', url: 'https://mcp.example.com/v1' });
     await expect(
       mcpService.addRemoteServer({ name: 'mcp-dup', url: 'https://mcp.example.com/v2' })
-    ).rejects.toThrow(/Já existe um servidor MCP/i);
+    ).rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/Já existe um servidor MCP/i) });
+
+    await expect(
+      mcpService.addRemoteServer({ name: 'constructor', url: 'https://mcp.example.com/v3' })
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      mcpService.addRemoteServer({
+        name: 'mcp-crlf',
+        url: 'https://mcp.example.com/v4',
+        token: 'abc\r\nX-Injected: 1'
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    await expect(
+      mcpService.addRemoteServer({
+        name: 'mcp-proto-hdr',
+        url: 'https://mcp.example.com/v5',
+        headers: { constructor: 'bad' }
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    const caseAuth = await mcpService.addRemoteServer({
+      name: 'mcp-lower-auth',
+      url: 'https://mcp.example.com/v6',
+      headers: { authorization: 'Bearer lower-token' }
+    });
+    expect(caseAuth.server.authStatus).toBe('authenticated');
+
+    const tokenOverride = await mcpService.addRemoteServer({
+      name: 'mcp-token-override',
+      url: 'https://mcp.example.com/v7',
+      headers: { authorization: 'Bearer old-token' },
+      token: 'new-token'
+    });
+    expect(tokenOverride.server.authStatus).toBe('authenticated');
+    const cfg = await mcpService.readConfig();
+    expect(cfg.mcpServers?.['mcp-token-override']?.headers).toEqual({ Authorization: 'Bearer new-token' });
   });
 
   it('deve remover servidor MCP de mcp_config.json e .claude.json (#272)', async () => {
@@ -211,7 +248,14 @@ describe('McpService - SQLite MCP Provisioning (Issue #48)', () => {
       const claudeConfig = JSON.parse(fs.readFileSync(claudeConfigPath, 'utf8'));
       expect(claudeConfig.mcpServers?.['mcp-temporario']).toBeUndefined();
 
-      await expect(mcpService.removeServer('mcp-temporario')).rejects.toThrow(/não encontrado/i);
+      await expect(mcpService.removeServer('mcp-temporario')).rejects.toMatchObject({
+        statusCode: 404,
+        message: expect.stringMatching(/não encontrado/i)
+      });
+
+      await expect(mcpService.removeServer('constructor')).rejects.toMatchObject({
+        statusCode: 400
+      });
     } finally {
       delete process.env.CLAUDE_USER_CONFIG_FILE;
     }

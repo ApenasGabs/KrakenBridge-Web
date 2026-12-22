@@ -100,6 +100,38 @@ describe('McpModal — Adicionar servidor MCP por URL (#272)', () => {
 
     await waitFor(() => {
       expect(api.removeMcpServer).toHaveBeenCalledWith('ai-memory');
+      expect(api.getMcpServers).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('deve validar header customizado parcialmente preenchido sem enviar ao backend', async () => {
+    render(<McpModal isOpen={true} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('ai-memory')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('mcp-add-btn'));
+    fireEvent.change(screen.getByTestId('mcp-add-name'), { target: { value: 'parcial' } });
+    fireEvent.change(screen.getByTestId('mcp-add-url'), { target: { value: 'https://parcial.example.com/mcp' } });
+    fireEvent.click(screen.getByTestId('mcp-add-header-row'));
+    fireEvent.change(screen.getByTestId('mcp-add-header-key-0'), { target: { value: 'X-API-Key' } });
+
+    fireEvent.click(screen.getByTestId('mcp-add-submit'));
+
+    expect(await screen.findByTestId('mcp-add-error')).toHaveTextContent(/headers customizados/i);
+    expect(api.addMcpServer).not.toHaveBeenCalled();
+  });
+
+  it('deve exibir erro na lista quando a remoção falhar', async () => {
+    vi.mocked(api.removeMcpServer).mockResolvedValue({
+      success: false,
+      error: 'Erro HTTP 500'
+    });
+
+    render(<McpModal isOpen={true} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('ai-memory')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('mcp-remove-ai-memory'));
+    fireEvent.click(screen.getByTestId('mcp-remove-confirm-ai-memory'));
+
+    expect(await screen.findByTestId('mcp-list-error')).toHaveTextContent('Erro HTTP 500');
   });
 });
