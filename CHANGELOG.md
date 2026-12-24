@@ -5,6 +5,13 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.65.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.65.0...v1.65.1) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **chat:** atualizar session.model em addMessage e sincronizar motor no OptionsBar e fila (Refs [#274](https://github.com/ApenasGabs/KrakenBridge-Web/issues/274)) ([eea094a](https://github.com/ApenasGabs/KrakenBridge-Web/commit/eea094ad1cc6835ec94860c02213461a226ce977))
+* **chat:** sincronizar agent ao trocar de conversa e validar modelo do Claude Code (Refs [#274](https://github.com/ApenasGabs/KrakenBridge-Web/issues/274)) ([a185bd6](https://github.com/ApenasGabs/KrakenBridge-Web/commit/a185bd64d1ebcd24009812c1b8aeaf10f8d1004c))
+
 ## [1.65.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.64.1...v1.65.0) (2026-12-22)
 
 ### ✨ Features
