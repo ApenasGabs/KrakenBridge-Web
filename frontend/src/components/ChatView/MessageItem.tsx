@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, Suspense, lazy, memo } from 'react';
-import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Highlight, themes } from 'prism-react-renderer';
 import { getPrismLanguage } from './ArtifactDrawer';
@@ -49,6 +49,8 @@ import {
   type SpeechState
 } from '../../utils/speechUtils';
 import { formatWaterLiters, useWaterMetrics } from '../../utils/waterConsumption';
+import { extractUniqueColors, parseExactColor, splitTextWithColors } from '../../utils/colorParser';
+import { ColorSwatchChip, MessageColorPalette } from './ColorSwatchChip';
 
 // Carregamento dinâmico do MermaidBlock para não onerar o bundle inicial do chat
 const MermaidBlock = lazy(() => 
@@ -285,22 +287,92 @@ const ToolItem: React.FC<{ tool: ToolCall; codeServerPort?: number; onOpenFilePr
   );
 };
 
-// Componente estável para blocos de código markdown, prevenindo unmount acidental de nós filhos (ex: MermaidBlock)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const MarkdownCode: React.FC<any> = ({ className, children, ...props }) => {
-  const childString = String(children);
-  const hasLanguage = /language-(\w+)/.test(className || '');
-  const isMultiline = childString.includes('\n');
-  const isInline = !hasLanguage && !isMultiline;
-
-  if (isInline) {
+// Converte strings filhas em fragmentos contendo chips visuais para cores detectadas
+const renderChildrenWithColorSwatches = (
+  children: React.ReactNode,
+  isUserBubble: boolean
+): React.ReactNode =>
+  React.Children.map(children, (child, childIdx) => {
+    if (typeof child !== 'string') {
+      return child;
+    }
+    const segments = splitTextWithColors(child);
+    if (segments.length === 1 && segments[0].type === 'text') {
+      return child;
+    }
     return (
-      <code className="bg-base-300/70 text-primary px-1.5 py-0.5 rounded text-[12px] font-mono mx-0.5 align-baseline inline-block font-semibold" {...props}>
-        {children}
-      </code>
+      <React.Fragment key={childIdx}>
+        {segments.map((segment, segIdx) =>
+          segment.type === 'color' ? (
+            <ColorSwatchChip
+              key={`${segment.color.normalizedKey}-${segIdx}`}
+              color={segment.color}
+              variant="inline-text"
+              isUserBubble={isUserBubble}
+            />
+          ) : (
+            <React.Fragment key={segIdx}>{segment.value}</React.Fragment>
+          )
+        )}
+      </React.Fragment>
     );
-  }
-  return <CodeBlock className={className}>{children}</CodeBlock>;
+  });
+
+// Componente estável para blocos de código markdown, prevenindo unmount acidental de nós filhos (ex: MermaidBlock)
+const createMarkdownCode = (isUserBubble: boolean): NonNullable<Components['code']> => {
+  const MarkdownCodeRenderer: NonNullable<Components['code']> = ({
+    node: _node,
+    className,
+    children,
+    ...props
+  }) => {
+    void _node;
+    const childString = String(children);
+    const hasLanguage = /language-(\w+)/.test(className || '');
+    const isMultiline = childString.includes('\n');
+    const isInline = !hasLanguage && !isMultiline;
+
+    if (isInline) {
+      const parsedColor = parseExactColor(childString);
+      if (parsedColor) {
+        return (
+          <ColorSwatchChip
+            color={parsedColor}
+            variant="inline-code"
+            isUserBubble={isUserBubble}
+          />
+        );
+      }
+      return (
+        <code
+          className="bg-base-300/70 text-primary px-1.5 py-0.5 rounded text-xs font-mono mx-0.5 align-baseline inline-block font-semibold"
+          {...props}
+        >
+          {children}
+        </code>
+      );
+    }
+    return <CodeBlock className={className}>{children}</CodeBlock>;
+  };
+  return MarkdownCodeRenderer;
+};
+
+const MarkdownCodeAssistant = createMarkdownCode(false);
+const MarkdownCodeUser = createMarkdownCode(true);
+
+const createColorTextRenderer = <T extends keyof React.JSX.IntrinsicElements>(
+  Tag: T,
+  isUserBubble: boolean
+) => {
+  const Renderer = ({
+    node: _node,
+    children,
+    ...props
+  }: React.ComponentPropsWithoutRef<T> & { node?: unknown }) => {
+    void _node;
+    return React.createElement(Tag, props, renderChildrenWithColorSwatches(children, isUserBubble));
+  };
+  return Renderer;
 };
 
 const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerPort, subproject, onOpenFilePreview }) => {
@@ -353,8 +425,26 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerP
     setTimeout(() => setCopiedMessage(false), 2000);
   };
 
-  const markdownComponents = useMemo(() => ({
-    code: MarkdownCode,
+  const uniqueColors = useMemo(() => {
+    return extractUniqueColors(message.text || '');
+  }, [message.text]);
+
+  const markdownComponents = useMemo<Components>(() => ({
+    code: isUser ? MarkdownCodeUser : MarkdownCodeAssistant,
+    p: createColorTextRenderer('p', isUser),
+    li: createColorTextRenderer('li', isUser),
+    td: createColorTextRenderer('td', isUser),
+    th: createColorTextRenderer('th', isUser),
+    strong: createColorTextRenderer('strong', isUser),
+    em: createColorTextRenderer('em', isUser),
+    del: createColorTextRenderer('del', isUser),
+    blockquote: createColorTextRenderer('blockquote', isUser),
+    h1: createColorTextRenderer('h1', isUser),
+    h2: createColorTextRenderer('h2', isUser),
+    h3: createColorTextRenderer('h3', isUser),
+    h4: createColorTextRenderer('h4', isUser),
+    h5: createColorTextRenderer('h5', isUser),
+    h6: createColorTextRenderer('h6', isUser),
     img({ src, alt }: { src?: string; alt?: string }) {
       return (
         <ChatMarkdownImage
@@ -438,7 +528,7 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerP
         </a>
       );
     }
-  }), [codeServerPort, subproject, onOpenFilePreview]);
+  }), [codeServerPort, subproject, onOpenFilePreview, isUser]);
 
   return (
     <div className={`chat ${isUser ? 'chat-end' : 'chat-start'} mb-4 animate-in fade-in duration-150`}>
@@ -584,6 +674,10 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerP
 
           {message.isStreaming && message.text && (
             <span className="inline-block w-2 h-4 ml-1 bg-primary animate-pulse align-middle" />
+          )}
+
+          {uniqueColors.length >= 2 && (
+            <MessageColorPalette colors={uniqueColors} isUserBubble={isUser} />
           )}
         </div>
 
