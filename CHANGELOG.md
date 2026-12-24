@@ -5,6 +5,16 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.66.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.65.1...v1.66.0) (2026-12-24)
+
+### ✨ Features
+
+* **chat:** render inline color swatches and message color palette (Refs [#276](https://github.com/ApenasGabs/KrakenBridge-Web/issues/276)) ([2f51146](https://github.com/ApenasGabs/KrakenBridge-Web/commit/2f51146542c383865bd4e758a3b1e1fb533c7eb2))
+
+### 🐛 Bug Fixes
+
+* **chat:** address code review findings on color swatches and palette (Refs [#276](https://github.com/ApenasGabs/KrakenBridge-Web/issues/276)) ([990417a](https://github.com/ApenasGabs/KrakenBridge-Web/commit/990417a8373e44ba6876071b6a25e00e4411d944))
+
 ## [1.65.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.65.0...v1.65.1) (2026-12-24)
 
 ### 🐛 Bug Fixes
