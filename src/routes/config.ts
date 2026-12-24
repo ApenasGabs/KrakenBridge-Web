@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import { spawn } from 'child_process';
 import type { ModelsMap, ModelItem } from '../types/config.js';
-import { BOOTSTRAP_AGY_MODELS } from '../config/models.js';
+import { BOOTSTRAP_AGY_MODELS, CLAUDE_MODELS } from '../config/models.js';
 
 export const configRouter = Router();
 
@@ -240,14 +240,7 @@ configRouter.get('/models', async (_req: Request, res: Response) => {
 
   cachedModels = {
     antigravity: agyModels.map(m => ({ ...m, agent: 'antigravity' })),
-    claude: [
-      { id: 'claude-3-7-sonnet-20250219', name: 'Claude 3.7 Sonnet (Recomendado)', agent: 'claude' },
-      { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', agent: 'claude' },
-      { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', agent: 'claude' },
-      { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', agent: 'claude' },
-      { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', agent: 'claude' },
-      { id: 'claude-3-opus-20240229', name: 'Claude 3 Opus', agent: 'claude' }
-    ],
+    claude: CLAUDE_MODELS.map(m => ({ ...m, agent: 'claude' })),
     aider: [
       { id: 'gpt-4o', name: 'OpenAI GPT-4o', agent: 'aider' },
       { id: 'o3-mini', name: 'OpenAI o3-mini', agent: 'aider' },

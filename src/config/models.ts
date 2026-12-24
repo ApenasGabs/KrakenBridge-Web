@@ -3,6 +3,16 @@ import type { ModelItem } from '../types/config.js';
 export const DEFAULT_AGY_FAST_MODEL = 'gemini-4-neon-low';
 export const DEFAULT_AGY_MODEL = 'gemini-4-hydrogen-medium';
 export const DEFAULT_AGY_HIGH_MODEL = 'gemini-4-hydrogen-high';
+export const DEFAULT_CLAUDE_MODEL = 'claude-3-7-sonnet-20250219';
+
+export const CLAUDE_MODELS: ModelItem[] = [
+  { id: 'claude-3-7-sonnet-20250219', name: 'Claude 3.7 Sonnet (Recomendado)', agent: 'claude' },
+  { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', agent: 'claude' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', agent: 'claude' },
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', agent: 'claude' },
+  { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', agent: 'claude' },
+  { id: 'claude-3-opus-20240229', name: 'Claude 3 Opus', agent: 'claude' }
+];
 
 export const BOOTSTRAP_AGY_MODELS: ModelItem[] = [
   { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', agent: 'antigravity' },
@@ -109,6 +119,67 @@ export const resolveAgyModelFallback = (
 
   return {
     model: resolvedId || catalog[0].id,
+    fallbackFrom: trimmed
+  };
+};
+
+const CLAUDE_SHORT_ALIASES = new Set(['sonnet', 'opus', 'haiku']);
+const AGY_EFFORT_SUFFIX_RE = /-(xhigh|high|medium|low)$/i;
+
+/**
+ * Valida o modelo solicitado para o driver Claude Code CLI.
+ * Evita que modelos exclusivos do AGY (ex.: gemini-4-neon-medium ou sufixos de esforço AGY)
+ * sejam repassados ao CLI `claude`, causando `[claude-code:unrecognized_model]`.
+ */
+export const resolveClaudeModelFallback = (
+  requestedModel: string | undefined,
+  availableModels: ModelItem[] = CLAUDE_MODELS
+): ResolvedAgyModel => {
+  const trimmed = typeof requestedModel === 'string' ? requestedModel.trim() : '';
+  const catalog = availableModels.length > 0 ? availableModels : CLAUDE_MODELS;
+  const defaultModel = catalog.some((m) => m.id === DEFAULT_CLAUDE_MODEL)
+    ? DEFAULT_CLAUDE_MODEL
+    : catalog[0].id;
+
+  if (!trimmed) {
+    return { model: defaultModel };
+  }
+
+  if (catalog.some((m) => m.id === trimmed)) {
+    return { model: trimmed };
+  }
+
+  const lower = trimmed.toLowerCase();
+
+  if (CLAUDE_SHORT_ALIASES.has(lower)) {
+    return { model: trimmed };
+  }
+
+  // Modelos Claude do AGY carregam sufixo de esforço (-low/-medium/-high/-xhigh) que o Claude CLI não aceita
+  if (lower.startsWith('claude-') && AGY_EFFORT_SUFFIX_RE.test(lower)) {
+    const stripped = trimmed.replace(AGY_EFFORT_SUFFIX_RE, '');
+    if (catalog.some((m) => m.id === stripped)) {
+      return { model: stripped, fallbackFrom: trimmed };
+    }
+    if (lower.includes('opus')) {
+      const opusMatch = catalog.find((m) => m.id.includes('opus'))?.id || defaultModel;
+      return { model: opusMatch, fallbackFrom: trimmed };
+    }
+    if (lower.includes('haiku')) {
+      const haikuMatch = catalog.find((m) => m.id.includes('haiku'))?.id || defaultModel;
+      return { model: haikuMatch, fallbackFrom: trimmed };
+    }
+    return { model: defaultModel, fallbackFrom: trimmed };
+  }
+
+  // Aceita outros IDs válidos da família Claude (ex.: claude-sonnet-4-6, claude-opus-4-6, etc.)
+  if (lower.startsWith('claude-')) {
+    return { model: trimmed };
+  }
+
+  // Modelos de outros provedores/motores (ex.: gemini-4-neon-medium, gpt-4o) caem em fallback seguro
+  return {
+    model: defaultModel,
     fallbackFrom: trimmed
   };
 };

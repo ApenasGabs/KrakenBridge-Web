@@ -16,7 +16,7 @@ import type {
   QuotaStats
 } from './types';
 import { api } from './services/api';
-import { DEFAULT_AGY_MODEL } from './constants/models';
+import { DEFAULT_AGY_MODEL, resolveConversationOptions } from './constants/models';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { Header } from './components/Navbar/Header';
 import { BottomNav } from './components/Navbar/BottomNav';
@@ -132,6 +132,10 @@ export const App: React.FC = () => {
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [projects, setProjects] = useState<ProjectWorkspace[]>([]);
   const [availableModels, setAvailableModels] = useState<(string | ModelOption)[]>([]);
+  const availableModelsRef = useRef<(string | ModelOption)[]>([]);
+  useEffect(() => {
+    availableModelsRef.current = availableModels;
+  }, [availableModels]);
   const [codeServerPort, setCodeServerPort] = useState(8089);
   const [workspaceDir, setWorkspaceDir] = useState('/workspace');
 
@@ -340,6 +344,7 @@ export const App: React.FC = () => {
       }
 
       if (combinedModels.length > 0) {
+        availableModelsRef.current = combinedModels;
         setAvailableModels(combinedModels);
         setOptions(prev => {
           const matched = combinedModels.find(m => m.id === prev.model && (!prev.agent || m.agent === prev.agent))
@@ -629,13 +634,7 @@ export const App: React.FC = () => {
           return m;
         }));
         setIsLoading(!!session.isRunning);
-        setOptions(prev => ({
-          ...prev,
-          model: session.model || prev.model,
-          subproject: session.subproject || '',
-          chatMode: session.chatMode || prev.chatMode || 'agent',
-          accountEmail: session.accountEmail || undefined
-        }));
+        setOptions(prev => resolveConversationOptions(session, prev, availableModelsRef.current));
 
         if (session.isRunning) {
           attemptReconnect(id);
@@ -645,13 +644,7 @@ export const App: React.FC = () => {
         if (cachedSession && cachedSession.messages) {
           setMessages(cachedSession.messages.map(m => ({ ...m, isStreaming: false })));
           setIsLoading(false);
-          setOptions(prev => ({
-            ...prev,
-            model: cachedSession.model || prev.model,
-            subproject: cachedSession.subproject || '',
-            chatMode: cachedSession.chatMode || prev.chatMode || 'agent',
-            accountEmail: cachedSession.accountEmail || undefined
-          }));
+          setOptions(prev => resolveConversationOptions(cachedSession, prev, availableModelsRef.current));
         } else {
           setMessages([]);
           setIsLoading(false);
@@ -663,13 +656,7 @@ export const App: React.FC = () => {
       if (cachedSession && cachedSession.messages) {
         setMessages(cachedSession.messages.map(m => ({ ...m, isStreaming: false })));
         setIsLoading(false);
-        setOptions(prev => ({
-          ...prev,
-          model: cachedSession.model || prev.model,
-          subproject: cachedSession.subproject || '',
-          chatMode: cachedSession.chatMode || prev.chatMode || 'agent',
-          accountEmail: cachedSession.accountEmail || undefined
-        }));
+        setOptions(prev => resolveConversationOptions(cachedSession, prev, availableModelsRef.current));
       } else {
         setMessages([]);
         setIsLoading(false);

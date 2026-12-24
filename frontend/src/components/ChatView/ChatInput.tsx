@@ -10,7 +10,7 @@ import type {
   MultiAccountQuotaOverview
 } from '../../types';
 import { api } from '../../services/api';
-import { DEFAULT_AGY_MODEL, DEFAULT_MODEL_OPTIONS } from '../../constants/models';
+import { DEFAULT_AGY_MODEL, DEFAULT_MODEL_OPTIONS, resolveAgentForModel } from '../../constants/models';
 import {
   formatImageBytes,
   resolveImageUrl,
@@ -490,7 +490,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   }, [routingNotice]);
 
   const handleSelectModelWithRouting = async (modelId: string, modelAgent?: string) => {
-    const targetAgent = modelAgent || (modelId.startsWith('claude-3-') ? 'claude' : currentAgent);
+    const targetAgent = modelAgent || resolveAgentForModel(modelId, availableModels, currentAgent);
 
     if (!autoRouteEnabled || targetAgent === 'claude') {
       onModelChange?.(modelId, targetAgent);
