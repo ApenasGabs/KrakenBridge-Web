@@ -26,7 +26,12 @@ import {
   RefineProvidersExhaustedError
 } from '../services/promptRefinerService.js';
 import { extractAgentFailureReason } from '../utils/agentFailureReason.js';
-import { DEFAULT_AGY_HIGH_MODEL, resolveAgyModelFallback } from '../config/models.js';
+import {
+  DEFAULT_AGY_HIGH_MODEL,
+  DEFAULT_CLAUDE_MODEL,
+  resolveAgyModelFallback,
+  resolveClaudeModelFallback
+} from '../config/models.js';
 import { getLivingAgyModels } from './config.js';
 import {
   sanitizeChatAttachments,
@@ -404,6 +409,31 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     console.log(`[KrakenBridge] [Workspace Efêmero] Ativado para a conversa ${conversationId}: ${effectiveWorkDir} (base: ${workDir})`);
   }
 
+  // Resolve e valida o modelo compatível com o motor antes de persistir no histórico
+  let effectiveModel =
+    model || (agent === 'claude' ? DEFAULT_CLAUDE_MODEL : agent === 'antigravity' ? DEFAULT_AGY_HIGH_MODEL : '');
+  let modelFallbackNotice = '';
+  if (agent === 'antigravity') {
+    try {
+      const livingModels = await getLivingAgyModels();
+      const resolved = resolveAgyModelFallback(model, livingModels);
+      effectiveModel = resolved.model;
+      if (resolved.fallbackFrom) {
+        console.warn(`[KrakenBridge] Modelo "${resolved.fallbackFrom}" indisponível no agy; usando fallback "${effectiveModel}".`);
+        modelFallbackNotice = `> ⚠️ **Aviso de Modelo:** O modelo \`${resolved.fallbackFrom}\` não está mais disponível nesta versão do \`agy\`. Usando automaticamente \`${effectiveModel}\`.\n\n`;
+      }
+    } catch (err) {
+      console.warn('[KrakenBridge] Falha ao validar modelo no catálogo vivo do agy:', (err as Error)?.message || err);
+    }
+  } else if (agent === 'claude') {
+    const resolved = resolveClaudeModelFallback(model);
+    effectiveModel = resolved.model;
+    if (resolved.fallbackFrom) {
+      console.warn(`[KrakenBridge] Modelo "${resolved.fallbackFrom}" incompatível com Claude Code CLI; usando fallback "${effectiveModel}".`);
+      modelFallbackNotice = `> ⚠️ **Aviso de Modelo:** O modelo \`${resolved.fallbackFrom}\` não é compatível com o **Claude Code CLI**. Usando automaticamente \`${effectiveModel}\`.\n\n`;
+    }
+  }
+
   // Salvar mensagem do usuário no histórico com accountEmail e anexos de imagem
   await historyService.addMessage(conversationId, {
     id: randomUUID(),
@@ -412,7 +442,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     content: prompt,
     ...(attachments.length > 0 ? { attachments } : {}),
     timestamp: new Date().toISOString()
-  }, { agent, model, effort, mode, chatMode: activeChatMode, subproject: activeSubproject, agyConvId, accountEmail: activeAccountEmail });
+  }, { agent, model: effectiveModel, effort, mode, chatMode: activeChatMode, subproject: activeSubproject, agyConvId, accountEmail: activeAccountEmail });
 
   // Criar entrada inicial do assistente para permitir persistência contínua
   const assistantMsgId = randomUUID();
@@ -422,7 +452,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     text: '',
     content: '',
     agent,
-    model,
+    model: effectiveModel,
     toolCalls: [],
     timestamp: new Date().toISOString()
   });
@@ -536,22 +566,6 @@ chatRouter.post('/', async (req: Request, res: Response) => {
     effectivePrompt = `${systemDirective}${historyFallbackBlock ? `${historyFallbackBlock}\n\n` : ''}${promptWithAttachments}`;
   } else if (historyFallbackBlock) {
     effectivePrompt = `${historyFallbackBlock}\n\n${promptWithAttachments}`;
-  }
-
-  let effectiveModel = model || DEFAULT_AGY_HIGH_MODEL;
-  let modelFallbackNotice = '';
-  if (agent === 'antigravity') {
-    try {
-      const livingModels = await getLivingAgyModels();
-      const resolved = resolveAgyModelFallback(model, livingModels);
-      effectiveModel = resolved.model;
-      if (resolved.fallbackFrom) {
-        console.warn(`[KrakenBridge] Modelo "${resolved.fallbackFrom}" indisponível no agy; usando fallback "${effectiveModel}".`);
-        modelFallbackNotice = `> ⚠️ **Aviso de Modelo:** O modelo \`${resolved.fallbackFrom}\` não está mais disponível nesta versão do \`agy\`. Usando automaticamente \`${effectiveModel}\`.\n\n`;
-      }
-    } catch (err) {
-      console.warn('[KrakenBridge] Falha ao validar modelo no catálogo vivo do agy:', (err as Error)?.message || err);
-    }
   }
 
   const driver = AGENT_DRIVERS[agent] || AGENT_DRIVERS.antigravity;
@@ -707,7 +721,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
           content: accumulatedText,
           thinking: thinkingText,
           agent,
-          model,
+          model: effectiveModel,
           toolCalls
         });
       } catch (err) {
@@ -1112,7 +1126,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
         content: (accumulatedText ? accumulatedText + '\n\n' : '') + `⚠️ Erro de execução: ${err.message}`,
         thinking: thinkingText,
         agent,
-        model,
+        model: effectiveModel,
         toolCalls
       });
     } catch {}
