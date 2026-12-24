@@ -77,7 +77,7 @@ describe('OptionsBar Component - Engine & Model Separation (Issue #170)', () => 
     );
   });
 
-  it('deve atualizar o motor ao alterar diretamente o select de motor', () => {
+  it('deve atualizar o motor e sincronizar o modelo compatível ao alterar o select de motor', () => {
     const onChange = vi.fn();
     render(
       <OptionsBar
@@ -93,7 +93,34 @@ describe('OptionsBar Component - Engine & Model Separation (Issue #170)', () => 
 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        agent: 'claude'
+        agent: 'claude',
+        model: 'claude-3-7-sonnet-20250219'
+      })
+    );
+  });
+
+  it('deve sincronizar o modelo para AGY ao voltar o select de motor de "claude" para "antigravity"', () => {
+    const onChange = vi.fn();
+    render(
+      <OptionsBar
+        options={{
+          ...defaultOptions,
+          agent: 'claude',
+          model: 'claude-3-7-sonnet-20250219'
+        }}
+        availableModels={[]}
+        onChange={onChange}
+        isOpen={true}
+      />
+    );
+
+    const agentSelect = screen.getByTestId('options-agent-select');
+    fireEvent.change(agentSelect, { target: { value: 'antigravity' } });
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agent: 'antigravity',
+        model: 'gemini-4-hydrogen-high'
       })
     );
   });

@@ -410,7 +410,8 @@ chatRouter.post('/', async (req: Request, res: Response) => {
   }
 
   // Resolve e valida o modelo compatível com o motor antes de persistir no histórico
-  let effectiveModel = model || (agent === 'claude' ? DEFAULT_CLAUDE_MODEL : DEFAULT_AGY_HIGH_MODEL);
+  let effectiveModel =
+    model || (agent === 'claude' ? DEFAULT_CLAUDE_MODEL : agent === 'antigravity' ? DEFAULT_AGY_HIGH_MODEL : '');
   let modelFallbackNotice = '';
   if (agent === 'antigravity') {
     try {
@@ -720,7 +721,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
           content: accumulatedText,
           thinking: thinkingText,
           agent,
-          model,
+          model: effectiveModel,
           toolCalls
         });
       } catch (err) {
@@ -1125,7 +1126,7 @@ chatRouter.post('/', async (req: Request, res: Response) => {
         content: (accumulatedText ? accumulatedText + '\n\n' : '') + `⚠️ Erro de execução: ${err.message}`,
         thinking: thinkingText,
         agent,
-        model,
+        model: effectiveModel,
         toolCalls
       });
     } catch {}

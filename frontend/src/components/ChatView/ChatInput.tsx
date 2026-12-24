@@ -10,7 +10,12 @@ import type {
   MultiAccountQuotaOverview
 } from '../../types';
 import { api } from '../../services/api';
-import { DEFAULT_AGY_MODEL, DEFAULT_MODEL_OPTIONS, resolveAgentForModel } from '../../constants/models';
+import {
+  DEFAULT_AGY_MODEL,
+  DEFAULT_MODEL_OPTIONS,
+  isClaudeCodeModelId,
+  resolveAgentForModel
+} from '../../constants/models';
 import {
   formatImageBytes,
   resolveImageUrl,
@@ -708,11 +713,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     if (explicitAgent === 'claude' || explicitAgent === 'antigravity') {
       return explicitAgent;
     }
-    const lower = modelId.toLowerCase();
-    if (lower.startsWith('claude-3-') || lower.includes('sonnet-2025') || lower.includes('sonnet-2024') || lower.includes('opus-2024')) {
-      return 'claude';
-    }
-    return 'antigravity';
+    return isClaudeCodeModelId(modelId) ? 'claude' : 'antigravity';
   };
 
   // Lista padronizada de modelos com indicação de motor

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import {
   BOOTSTRAP_AGY_MODELS,
   CLAUDE_MODELS,
@@ -9,6 +10,7 @@ import {
   resolveAgyModelFallback,
   resolveClaudeModelFallback
 } from '../dist-server/config/models.js';
+import { historyService } from '../dist-server/services/historyService.js';
 import { extractAgentFailureReason } from '../dist-server/utils/agentFailureReason.js';
 
 describe('Resiliência de Modelos AGY (APE-1447)', () => {
@@ -103,5 +105,29 @@ describe('Resiliência de Modelos Claude Code (Issue #274)', () => {
     const sonnet = resolveClaudeModelFallback('claude-sonnet-5-5-high', CLAUDE_MODELS);
     assert.equal(sonnet.model, 'claude-sonnet-5-5');
     assert.equal(sonnet.fallbackFrom, 'claude-sonnet-5-5-high');
+  });
+
+  it('historyService.addMessage atualiza agent e model juntos ao trocar de motor na mesma conversa', async () => {
+    const convId = `test-sync-model-${randomUUID()}`;
+    try {
+      await historyService.addMessage(
+        convId,
+        { id: randomUUID(), role: 'user', text: 'Turno 1 no AGY', timestamp: new Date().toISOString() },
+        { agent: 'antigravity', model: 'gemini-4-neon-medium' }
+      );
+
+      await historyService.addMessage(
+        convId,
+        { id: randomUUID(), role: 'user', text: 'Turno 2 no Claude', timestamp: new Date().toISOString() },
+        { agent: 'claude', model: 'claude-3-7-sonnet-20250219' }
+      );
+
+      const persisted = await historyService.get(convId);
+      assert.ok(persisted, 'conversa deve existir após addMessage');
+      assert.equal(persisted.agent, 'claude');
+      assert.equal(persisted.model, 'claude-3-7-sonnet-20250219');
+    } finally {
+      await historyService.delete(convId);
+    }
   });
 });

@@ -16,7 +16,13 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { useViewport } from '../../hooks/useViewport';
-import { DEFAULT_MODEL_OPTIONS } from '../../constants/models';
+import {
+  DEFAULT_AGY_MODEL,
+  DEFAULT_CLAUDE_MODEL,
+  DEFAULT_MODEL_OPTIONS,
+  isClaudeCodeModelId,
+  resolveAgentForModel
+} from '../../constants/models';
 
 interface OptionsBarProps {
   options: ChatOptions;
@@ -43,8 +49,7 @@ export const OptionsBar: React.FC<OptionsBarProps> = ({
   const isClaudeModel = (m: { id: string; name?: string; agent?: string }) => {
     if (m.agent === 'claude') return true;
     if (m.agent === 'antigravity') return false;
-    const lower = m.id.toLowerCase();
-    return lower.startsWith('claude-3-') || lower.includes('sonnet-2025') || lower.includes('sonnet-2024') || lower.includes('opus-2024');
+    return isClaudeCodeModelId(m.id);
   };
 
   const defaultModels: ModelOption[] = DEFAULT_MODEL_OPTIONS;
@@ -98,9 +103,19 @@ export const OptionsBar: React.FC<OptionsBarProps> = ({
   );
 
   const handleModelSelectChange = (selectedId: string) => {
-    const found = modelsList.find(m => m.id === selectedId);
-    const targetAgent = found?.agent || (isClaudeModel({ id: selectedId }) ? 'claude' : (options.agent || 'antigravity'));
+    const targetAgent = resolveAgentForModel(selectedId, modelsList, options.agent || 'antigravity');
     update({ model: selectedId, agent: targetAgent });
+  };
+
+  const handleAgentSelectChange = (nextAgent: string) => {
+    const currentModelAgent = resolveAgentForModel(options.model, modelsList, nextAgent);
+    if (options.model && currentModelAgent === nextAgent) {
+      update({ agent: nextAgent });
+      return;
+    }
+    const compatibleModel = modelsList.find(m => m.agent === nextAgent)?.id
+      || (nextAgent === 'claude' ? DEFAULT_CLAUDE_MODEL : DEFAULT_AGY_MODEL);
+    update({ agent: nextAgent, model: compatibleModel });
   };
 
   const renderFlags = (mobileLayout: boolean) => (
@@ -211,7 +226,7 @@ export const OptionsBar: React.FC<OptionsBarProps> = ({
               <select
                 data-testid="options-agent-select"
                 value={options.agent || 'antigravity'}
-                onChange={(e) => update({ agent: e.target.value })}
+                onChange={(e) => handleAgentSelectChange(e.target.value)}
                 className="select select-bordered select-sm w-full bg-base-100 font-mono"
               >
                 <option value="antigravity">⚡ Antigravity (AGY)</option>
@@ -353,7 +368,7 @@ export const OptionsBar: React.FC<OptionsBarProps> = ({
           <select
             data-testid="options-agent-select"
             value={options.agent || 'antigravity'}
-            onChange={(e) => update({ agent: e.target.value })}
+            onChange={(e) => handleAgentSelectChange(e.target.value)}
             className="select select-bordered select-xs bg-base-100 font-mono"
           >
             <option value="antigravity">⚡ Antigravity (AGY)</option>

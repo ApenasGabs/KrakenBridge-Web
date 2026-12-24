@@ -16,7 +16,7 @@ import type {
   QuotaStats
 } from './types';
 import { api } from './services/api';
-import { DEFAULT_AGY_MODEL, resolveConversationOptions } from './constants/models';
+import { DEFAULT_AGY_MODEL, resolveAgentForModel, resolveConversationOptions } from './constants/models';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { Header } from './components/Navbar/Header';
 import { BottomNav } from './components/Navbar/BottomNav';
@@ -822,12 +822,14 @@ export const App: React.FC = () => {
 
     const streamingId = `assistant-${Date.now()}`;
     const targetModel = turnOptions?.model || optionsRef.current.model;
+    const targetAgent = resolveAgentForModel(targetModel, availableModelsRef.current, optionsRef.current.agent);
+
     const assistantMessage: ChatMessage = {
       id: streamingId,
       role: 'assistant',
       text: '',
       timestamp: new Date().toISOString(),
-      agent: optionsRef.current.agent,
+      agent: targetAgent,
       model: targetModel,
       toolCalls: [],
       thinking: '',
@@ -846,6 +848,7 @@ export const App: React.FC = () => {
           conversationId: activeConvIdRef.current || undefined,
           options: {
             ...optionsRef.current,
+            agent: targetAgent,
             model: targetModel,
             subproject: turnOptions?.subproject ?? optionsRef.current.subproject
           },
