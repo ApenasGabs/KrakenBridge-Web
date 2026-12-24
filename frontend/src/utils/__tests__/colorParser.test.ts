@@ -62,12 +62,16 @@ describe('colorParser', () => {
       expect(oklch?.hasAlpha).toBe(true);
     });
 
-    it('rejeita funções CSS com valores inválidos ou intervalos não-CSS', () => {
+    it('rejeita funções CSS com valores inválidos, intervalos ou separadores misturados', () => {
       expect(parseExactColor('rgb(300, 0, 0)')).toBeNull();
       expect(parseExactColor('rgba(255,255,255,0.05–0.07)')).toBeNull();
       expect(parseExactColor('rgba(255, 255, 255, 1.5)')).toBeNull();
       expect(parseExactColor('hsl(210, 120%, 50%)')).toBeNull();
       expect(parseExactColor('oklch(1.5 0.2 250)')).toBeNull();
+      // Sintaxe mista inválida (vírgula + espaço + barra)
+      expect(parseExactColor('rgb(255, 0 0 / 0.5)')).toBeNull();
+      expect(parseExactColor('rgb(255 0 0, 0.5)')).toBeNull();
+      expect(parseExactColor('hsl(210, 50% 50% / 0.5)')).toBeNull();
     });
   });
 
@@ -80,9 +84,9 @@ describe('colorParser', () => {
       expect(colors).toEqual(['#0B0D11', '#3B82F6', 'rgba(255,255,255,0.10)']);
     });
 
-    it('ignora URLs com âncoras hex, caminhos de branch e números de issue', () => {
+    it('ignora URLs com âncoras hex, caminhos de branch, identificadores com hífen e números de issue', () => {
       const segments = splitTextWithColors(
-        'Veja https://example.com/#ff00aa, branch feat/#abc123 e as issues #12619, #2266 e #276.'
+        'Veja https://example.com/#ff00aa, branch feat/#abc123, token #123456-foo e as issues #12619, #2266 e #276.'
       );
       const colors = segments.filter((s) => s.type === 'color');
       expect(colors).toHaveLength(0);
@@ -90,19 +94,27 @@ describe('colorParser', () => {
   });
 
   describe('extractUniqueColors', () => {
-    it('deduplica cores equivalentes preservando a ordem e ignora blocos Mermaid e URLs em links', () => {
+    it('deduplica cores equivalentes (hex e rgb com espaçamento distinto) e ignora Mermaid fechado ou aberto', () => {
       const md = [
-        'Fundo `#0B0D11`, texto `#FFFFFF` e duplicado `#fff` e `#0b0d11`.',
+        'Fundo `#0B0D11`, texto `#FFFFFF`, `#fff`, `#0b0d11`, `rgb(59, 130, 246)` e `rgb(59,130,246)`.',
         'Veja [docs](https://example.com/#ff00aa).',
         '```mermaid',
         'graph TD',
         '  style A fill:#123456',
         '```',
         'Acento `oklch(0.65 0.2 250)`.',
+        '```mermaid',
+        'graph LR',
+        '  style B fill:#654321',
       ].join('\n');
 
       const colors = extractUniqueColors(md);
-      expect(colors.map((c) => c.raw)).toEqual(['#0B0D11', '#FFFFFF', 'oklch(0.65 0.2 250)']);
+      expect(colors.map((c) => c.raw)).toEqual([
+        '#0B0D11',
+        '#FFFFFF',
+        'rgb(59, 130, 246)',
+        'oklch(0.65 0.2 250)',
+      ]);
     });
   });
 });

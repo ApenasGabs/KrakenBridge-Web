@@ -1,13 +1,14 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Check, Palette, ChevronDown, ChevronUp } from 'lucide-react';
 import type { ParsedColor } from '../../utils/colorParser';
 
+// Padrão checkerboard baseado em tokens semânticos do tema (funciona em temas claro e escuro)
 const CHECKERBOARD_STYLE: React.CSSProperties = {
   backgroundImage:
-    'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)',
+    'linear-gradient(45deg, color-mix(in oklch, currentColor 20%, transparent) 25%, transparent 25%), linear-gradient(-45deg, color-mix(in oklch, currentColor 20%, transparent) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, color-mix(in oklch, currentColor 20%, transparent) 75%), linear-gradient(-45deg, transparent 75%, color-mix(in oklch, currentColor 20%, transparent) 75%)',
   backgroundSize: '8px 8px',
   backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0',
-  backgroundColor: '#ffffff',
+  backgroundColor: 'var(--color-base-100)',
 };
 
 interface ColorSwatchChipProps {
@@ -22,18 +23,44 @@ export const ColorSwatchChip: React.FC<ColorSwatchChipProps> = ({
   isUserBubble = false,
 }) => {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleCopiedReset = useCallback(() => {
+    if (copyTimerRef.current !== null) {
+      clearTimeout(copyTimerRef.current);
+    }
+    setCopied(true);
+    copyTimerRef.current = setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 1600);
+  }, []);
 
   const handleCopy = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      if (navigator?.clipboard?.writeText) {
-        navigator.clipboard.writeText(color.raw).catch(() => {});
+      if (!navigator?.clipboard?.writeText) {
+        return;
       }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      navigator.clipboard
+        .writeText(color.raw)
+        .then(() => {
+          scheduleCopiedReset();
+        })
+        .catch((err) => {
+          console.warn('Falha ao copiar cor para a área de transferência:', err);
+        });
     },
-    [color.raw]
+    [color.raw, scheduleCopiedReset]
   );
 
   const baseClasses = isUserBubble
@@ -46,33 +73,34 @@ export const ColorSwatchChip: React.FC<ColorSwatchChipProps> = ({
 
   const sizeClasses =
     variant === 'palette'
-      ? 'px-2 py-1 text-[11px] gap-1.5 rounded-lg'
-      : 'px-1.5 py-0.5 text-[12px] gap-1.5 rounded mx-0.5 align-baseline';
+      ? 'px-2 py-1 text-xs gap-1.5 rounded-lg'
+      : 'px-1.5 py-0.5 text-xs gap-1.5 rounded mx-0.5 align-baseline';
 
-  const swatchSize = variant === 'palette' ? 'w-4 h-4 rounded-[4px]' : 'w-3.5 h-3.5 rounded-[3px]';
+  const swatchSize = variant === 'palette' ? 'w-4 h-4 rounded-sm' : 'w-3.5 h-3.5 rounded-xs';
 
   return (
     <button
       type="button"
       onClick={handleCopy}
       title={copied ? `Copiado: ${color.raw}` : `Cor ${color.raw} — clique para copiar`}
-      aria-label={`Cor ${color.raw}, clique para copiar`}
+      aria-label={copied ? `Cor ${color.raw} copiada` : `Cor ${color.raw}, clique para copiar`}
       data-testid="color-swatch-chip"
       data-color={color.raw}
-      className={`inline-flex items-center font-mono font-semibold border transition-colors cursor-pointer select-all leading-tight ${sizeClasses} ${baseClasses}`}
+      className={`inline-flex items-center font-mono font-semibold border transition-colors cursor-pointer leading-tight ${sizeClasses} ${baseClasses}`}
     >
       <span
-        className={`relative inline-block shrink-0 overflow-hidden ring-1 ring-inset ring-black/25 dark:ring-white/30 shadow-[0_0_0_1px_rgba(255,255,255,0.12)] ${swatchSize}`}
+        className={`relative inline-block shrink-0 overflow-hidden ring-1 ring-inset ring-base-content/30 ${swatchSize}`}
         style={color.hasAlpha ? CHECKERBOARD_STYLE : undefined}
         aria-hidden="true"
         data-testid="color-swatch-preview"
+        data-has-alpha={color.hasAlpha ? 'true' : 'false'}
       >
         <span
           className="absolute inset-0 block"
           style={{ backgroundColor: color.cssColor }}
         />
       </span>
-      <span className="truncate max-w-[200px]">{color.raw}</span>
+      <span className="truncate max-w-48">{color.raw}</span>
       {copied && (
         <Check
           className={`w-3 h-3 shrink-0 ${isUserBubble ? 'text-primary-content' : 'text-success'}`}
@@ -112,7 +140,7 @@ export const MessageColorPalette: React.FC<MessageColorPaletteProps> = ({
     >
       <div className="flex items-center justify-between gap-2 mb-2">
         <div
-          className={`flex items-center gap-1.5 text-[11px] font-medium ${
+          className={`flex items-center gap-1.5 text-xs font-medium ${
             isUserBubble ? 'text-primary-content/85' : 'text-base-content/65'
           }`}
         >
@@ -124,8 +152,9 @@ export const MessageColorPalette: React.FC<MessageColorPaletteProps> = ({
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
+            aria-expanded={expanded}
             data-testid="message-color-palette-toggle"
-            className={`inline-flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer ${
+            className={`inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer ${
               isUserBubble ? 'text-primary-content/90' : 'text-primary'
             }`}
           >

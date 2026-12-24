@@ -17,13 +17,16 @@ const HEX_8_RE = /^#([0-9a-fA-F]{8})$/;
 const HEX_6_RE = /^#([0-9a-fA-F]{6})$/;
 const HEX_3_RE = /^#([0-9a-fA-F]{3})$/;
 
-// Funções CSS de cor válidas: rgb/rgba, hsl/hsla, oklch
-// Aceita sintaxe clássica com vírgulas e sintaxe CSS Color 4 com espaços e barra "/"
-const RGB_FUNC_RE =
-  /^rgba?\(\s*(\d{1,3}(?:\.\d+)?%?)\s*[,\s]\s*(\d{1,3}(?:\.\d+)?%?)\s*[,\s]\s*(\d{1,3}(?:\.\d+)?%?)(?:\s*[,/]\s*(\d*(?:\.\d+)?%?))?\s*\)$/i;
+// Funções CSS de cor válidas: ramos separados para sintaxe clássica (vírgulas) vs CSS Color 4 (espaços + "/")
+const RGB_LEGACY_RE =
+  /^rgba?\(\s*(\d{1,3}(?:\.\d+)?%?)\s*,\s*(\d{1,3}(?:\.\d+)?%?)\s*,\s*(\d{1,3}(?:\.\d+)?%?)(?:\s*,\s*(\d*(?:\.\d+)?%?))?\s*\)$/i;
+const RGB_MODERN_RE =
+  /^rgba?\(\s*(\d{1,3}(?:\.\d+)?%?)\s+(\d{1,3}(?:\.\d+)?%?)\s+(\d{1,3}(?:\.\d+)?%?)(?:\s*\/\s*(\d*(?:\.\d+)?%?))?\s*\)$/i;
 
-const HSL_FUNC_RE =
-  /^hsla?\(\s*(-?\d+(?:\.\d+)?(?:deg|rad|grad|turn)?)\s*[,\s]\s*(\d{1,3}(?:\.\d+)?%)\s*[,\s]\s*(\d{1,3}(?:\.\d+)?%)(?:\s*[,/]\s*(\d*(?:\.\d+)?%?))?\s*\)$/i;
+const HSL_LEGACY_RE =
+  /^hsla?\(\s*(-?\d+(?:\.\d+)?(?:deg|rad|grad|turn)?)\s*,\s*(\d{1,3}(?:\.\d+)?%)\s*,\s*(\d{1,3}(?:\.\d+)?%)(?:\s*,\s*(\d*(?:\.\d+)?%?))?\s*\)$/i;
+const HSL_MODERN_RE =
+  /^hsla?\(\s*(-?\d+(?:\.\d+)?(?:deg|rad|grad|turn)?)\s+(\d{1,3}(?:\.\d+)?%)\s+(\d{1,3}(?:\.\d+)?%)(?:\s*\/\s*(\d*(?:\.\d+)?%?))?\s*\)$/i;
 
 const OKLCH_FUNC_RE =
   /^oklch\(\s*(\d*(?:\.\d+)?%?)\s+(\d*(?:\.\d+)?%?)\s+(-?\d+(?:\.\d+)?(?:deg|rad|grad|turn)?)(?:\s*\/\s*(\d*(?:\.\d+)?%?))?\s*\)$/i;
@@ -32,22 +35,22 @@ const OKLCH_FUNC_RE =
 const COLOR_TOKEN_RE =
   /(https?:\/\/[^\s)<>]+)|(rgba?\([^)\n]{3,60}\)|hsla?\([^)\n]{3,60}\)|oklch\([^)\n]{3,60}\)|#[0-9a-fA-F]{3,8}\b)/gi;
 
-function isValidRgbChannel(token: string): boolean {
+const isValidRgbChannel = (token: string): boolean => {
   if (token.endsWith('%')) {
     const val = parseFloat(token.slice(0, -1));
     return Number.isFinite(val) && val >= 0 && val <= 100;
   }
   const val = parseFloat(token);
   return Number.isFinite(val) && val >= 0 && val <= 255;
-}
+};
 
-function isValidPercent(token: string): boolean {
+const isValidPercent = (token: string): boolean => {
   if (!token.endsWith('%')) return false;
   const val = parseFloat(token.slice(0, -1));
   return Number.isFinite(val) && val >= 0 && val <= 100;
-}
+};
 
-function isValidAlpha(token: string | undefined): { valid: boolean; isTranslucent: boolean } {
+const isValidAlpha = (token: string | undefined): { valid: boolean; isTranslucent: boolean } => {
   if (token === undefined) {
     return { valid: true, isTranslucent: false };
   }
@@ -66,28 +69,34 @@ function isValidAlpha(token: string | undefined): { valid: boolean; isTranslucen
     return { valid: false, isTranslucent: false };
   }
   return { valid: true, isTranslucent: val < 1 };
-}
+};
 
 /**
  * Determina se um hex de 3 dígitos (#RGB) é seguro como cor (evitando falsos positivos como #123, #276, #404).
  * Aceita se contiver pelo menos uma letra hexadecimal (a-f) ou se os 3 dígitos forem idênticos (#000, #333, #999).
  */
-function isSafeThreeDigitHex(digits: string): boolean {
+const isSafeThreeDigitHex = (digits: string): boolean => {
   if (/[a-fA-F]/.test(digits)) {
     return true;
   }
   return digits[0] === digits[1] && digits[1] === digits[2];
-}
+};
 
-function normalizeFuncKey(raw: string): string {
-  return raw.trim().toLowerCase().replace(/\s+/g, ' ');
-}
+const normalizeFuncKey = (raw: string): string =>
+  raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s*,\s*/g, ',')
+    .replace(/\s*\/\s*/g, '/')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/\s+/g, ' ');
 
 /**
  * Faz o parse de uma string que deve representar exatamente uma cor CSS válida.
  * Retorna null se não for uma cor válida ou se for um potencial falso positivo (ex: issue #12619, #2266, #123).
  */
-export function parseExactColor(input: string): ParsedColor | null {
+export const parseExactColor = (input: string): ParsedColor | null => {
   const raw = input.trim();
   if (!raw) return null;
 
@@ -137,7 +146,7 @@ export function parseExactColor(input: string): ParsedColor | null {
   }
 
   // rgb(...) / rgba(...)
-  const rgbMatch = RGB_FUNC_RE.exec(raw);
+  const rgbMatch = RGB_LEGACY_RE.exec(raw) || RGB_MODERN_RE.exec(raw);
   if (rgbMatch) {
     const [, r, g, b, a] = rgbMatch;
     const alphaInfo = isValidAlpha(a);
@@ -153,7 +162,7 @@ export function parseExactColor(input: string): ParsedColor | null {
   }
 
   // hsl(...) / hsla(...)
-  const hslMatch = HSL_FUNC_RE.exec(raw);
+  const hslMatch = HSL_LEGACY_RE.exec(raw) || HSL_MODERN_RE.exec(raw);
   if (hslMatch) {
     const [, , s, l, a] = hslMatch;
     const alphaInfo = isValidAlpha(a);
@@ -195,37 +204,42 @@ export function parseExactColor(input: string): ParsedColor | null {
   }
 
   return null;
-}
+};
 
 /**
  * Verifica se o caractere imediatamente antes de um '#' ou função CSS invalida o match
  * (ex: âncoras de caminho /page#fff, identificadores foo#000, slugs feat/#123abc).
  */
-function hasInvalidLeadingChar(text: string, index: number, isHex: boolean): boolean {
+const hasInvalidLeadingChar = (text: string, index: number, isHex: boolean): boolean => {
   if (index <= 0) return false;
   const prev = text[index - 1];
   if (isHex) {
     return /[0-9a-zA-Z_/=&?-]/.test(prev);
   }
   return /[0-9a-zA-Z_-]/.test(prev);
-}
+};
 
 /**
  * Verifica se o caractere imediatamente após um hex invalida o match (ex: #abcdefg, #123456-foo).
  */
-function hasInvalidTrailingChar(text: string, endIndex: number, isHex: boolean): boolean {
+const hasInvalidTrailingChar = (text: string, endIndex: number, isHex: boolean): boolean => {
   if (endIndex >= text.length) return false;
   const next = text[endIndex];
   if (isHex) {
-    return /[0-9a-zA-Z_]/.test(next);
+    if (/[0-9a-zA-Z_]/.test(next)) {
+      return true;
+    }
+    if (next === '-' && /[0-9a-zA-Z]/.test(text[endIndex + 1] ?? '')) {
+      return true;
+    }
   }
   return false;
-}
+};
 
 /**
  * Quebra uma string de texto puro em segmentos de texto e cores detectadas.
  */
-export function splitTextWithColors(text: string): TextColorSegment[] {
+export const splitTextWithColors = (text: string): TextColorSegment[] => {
   if (!text) return [];
   if (!text.includes('#') && !/(?:rgb|hsl|oklch)\(/i.test(text)) {
     return [{ type: 'text', value: text }];
@@ -275,24 +289,22 @@ export function splitTextWithColors(text: string): TextColorSegment[] {
   }
 
   return segments;
-}
+};
 
 /**
- * Remove blocos de código cercados por crases (especialmente mermaid e grandes snippets)
- * e links markdown [label](url) antes de extrair a paleta única da mensagem.
+ * Remove blocos fenced mermaid (inclusive abertos durante streaming)
+ * e URLs dentro de links markdown [label](url) antes de extrair a paleta única da mensagem.
  */
-function stripIgnoredMarkdownForPalette(markdown: string): string {
-  // Remove blocos fenced mermaid (não queremos extrair cores de sintaxe de diagrama)
-  let cleaned = markdown.replace(/```mermaid[\s\S]*?```/gi, ' ');
-  // Remove URLs dentro de links markdown [texto](url) preservando apenas o texto
+const stripIgnoredMarkdownForPalette = (markdown: string): string => {
+  let cleaned = markdown.replace(/```mermaid[\s\S]*?(?:```|$)/gi, ' ');
   cleaned = cleaned.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
   return cleaned;
-}
+};
 
 /**
  * Extrai todas as cores únicas mencionadas em uma mensagem Markdown, na ordem de aparição.
  */
-export function extractUniqueColors(markdown: string): ParsedColor[] {
+export const extractUniqueColors = (markdown: string): ParsedColor[] => {
   if (!markdown) return [];
   if (!markdown.includes('#') && !/(?:rgb|hsl|oklch)\(/i.test(markdown)) {
     return [];
@@ -310,4 +322,4 @@ export function extractUniqueColors(markdown: string): ParsedColor[] {
   }
 
   return unique;
-}
+};

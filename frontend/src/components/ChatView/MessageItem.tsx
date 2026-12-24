@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, Suspense, lazy, memo } from 'react';
-import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Highlight, themes } from 'prism-react-renderer';
 import { getPrismLanguage } from './ArtifactDrawer';
@@ -288,11 +288,11 @@ const ToolItem: React.FC<{ tool: ToolCall; codeServerPort?: number; onOpenFilePr
 };
 
 // Converte strings filhas em fragmentos contendo chips visuais para cores detectadas
-function renderChildrenWithColorSwatches(
+const renderChildrenWithColorSwatches = (
   children: React.ReactNode,
   isUserBubble: boolean
-): React.ReactNode {
-  return React.Children.map(children, (child, childIdx) => {
+): React.ReactNode =>
+  React.Children.map(children, (child, childIdx) => {
     if (typeof child !== 'string') {
       return child;
     }
@@ -317,13 +317,16 @@ function renderChildrenWithColorSwatches(
       </React.Fragment>
     );
   });
-}
 
 // Componente estável para blocos de código markdown, prevenindo unmount acidental de nós filhos (ex: MermaidBlock)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const createMarkdownCode = (isUserBubble: boolean): React.FC<any> => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const MarkdownCodeRenderer: React.FC<any> = ({ className, children, ...props }) => {
+const createMarkdownCode = (isUserBubble: boolean): NonNullable<Components['code']> => {
+  const MarkdownCodeRenderer: NonNullable<Components['code']> = ({
+    node: _node,
+    className,
+    children,
+    ...props
+  }) => {
+    void _node;
     const childString = String(children);
     const hasLanguage = /language-(\w+)/.test(className || '');
     const isMultiline = childString.includes('\n');
@@ -341,7 +344,10 @@ const createMarkdownCode = (isUserBubble: boolean): React.FC<any> => {
         );
       }
       return (
-        <code className="bg-base-300/70 text-primary px-1.5 py-0.5 rounded text-[12px] font-mono mx-0.5 align-baseline inline-block font-semibold" {...props}>
+        <code
+          className="bg-base-300/70 text-primary px-1.5 py-0.5 rounded text-xs font-mono mx-0.5 align-baseline inline-block font-semibold"
+          {...props}
+        >
           {children}
         </code>
       );
@@ -353,6 +359,21 @@ const createMarkdownCode = (isUserBubble: boolean): React.FC<any> => {
 
 const MarkdownCodeAssistant = createMarkdownCode(false);
 const MarkdownCodeUser = createMarkdownCode(true);
+
+const createColorTextRenderer = <T extends keyof React.JSX.IntrinsicElements>(
+  Tag: T,
+  isUserBubble: boolean
+) => {
+  const Renderer = ({
+    node: _node,
+    children,
+    ...props
+  }: React.ComponentPropsWithoutRef<T> & { node?: unknown }) => {
+    void _node;
+    return React.createElement(Tag, props, renderChildrenWithColorSwatches(children, isUserBubble));
+  };
+  return Renderer;
+};
 
 const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerPort, subproject, onOpenFilePreview }) => {
   const isUser = message.role === 'user';
@@ -408,36 +429,22 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerP
     return extractUniqueColors(message.text || '');
   }, [message.text]);
 
-  const markdownComponents = useMemo(() => ({
+  const markdownComponents = useMemo<Components>(() => ({
     code: isUser ? MarkdownCodeUser : MarkdownCodeAssistant,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    p({ children, ...props }: any) {
-      return <p {...props}>{renderChildrenWithColorSwatches(children, isUser)}</p>;
-    },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    li({ children, ...props }: any) {
-      return <li {...props}>{renderChildrenWithColorSwatches(children, isUser)}</li>;
-    },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    td({ children, ...props }: any) {
-      return <td {...props}>{renderChildrenWithColorSwatches(children, isUser)}</td>;
-    },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    th({ children, ...props }: any) {
-      return <th {...props}>{renderChildrenWithColorSwatches(children, isUser)}</th>;
-    },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    strong({ children, ...props }: any) {
-      return <strong {...props}>{renderChildrenWithColorSwatches(children, isUser)}</strong>;
-    },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    em({ children, ...props }: any) {
-      return <em {...props}>{renderChildrenWithColorSwatches(children, isUser)}</em>;
-    },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    blockquote({ children, ...props }: any) {
-      return <blockquote {...props}>{renderChildrenWithColorSwatches(children, isUser)}</blockquote>;
-    },
+    p: createColorTextRenderer('p', isUser),
+    li: createColorTextRenderer('li', isUser),
+    td: createColorTextRenderer('td', isUser),
+    th: createColorTextRenderer('th', isUser),
+    strong: createColorTextRenderer('strong', isUser),
+    em: createColorTextRenderer('em', isUser),
+    del: createColorTextRenderer('del', isUser),
+    blockquote: createColorTextRenderer('blockquote', isUser),
+    h1: createColorTextRenderer('h1', isUser),
+    h2: createColorTextRenderer('h2', isUser),
+    h3: createColorTextRenderer('h3', isUser),
+    h4: createColorTextRenderer('h4', isUser),
+    h5: createColorTextRenderer('h5', isUser),
+    h6: createColorTextRenderer('h6', isUser),
     img({ src, alt }: { src?: string; alt?: string }) {
       return (
         <ChatMarkdownImage
