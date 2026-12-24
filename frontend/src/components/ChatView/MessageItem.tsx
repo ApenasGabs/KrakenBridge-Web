@@ -49,6 +49,8 @@ import {
   type SpeechState
 } from '../../utils/speechUtils';
 import { formatWaterLiters, useWaterMetrics } from '../../utils/waterConsumption';
+import { extractUniqueColors, parseExactColor, splitTextWithColors } from '../../utils/colorParser';
+import { ColorSwatchChip, MessageColorPalette } from './ColorSwatchChip';
 
 // Carregamento dinâmico do MermaidBlock para não onerar o bundle inicial do chat
 const MermaidBlock = lazy(() => 
@@ -285,23 +287,72 @@ const ToolItem: React.FC<{ tool: ToolCall; codeServerPort?: number; onOpenFilePr
   );
 };
 
+// Converte strings filhas em fragmentos contendo chips visuais para cores detectadas
+function renderChildrenWithColorSwatches(
+  children: React.ReactNode,
+  isUserBubble: boolean
+): React.ReactNode {
+  return React.Children.map(children, (child, childIdx) => {
+    if (typeof child !== 'string') {
+      return child;
+    }
+    const segments = splitTextWithColors(child);
+    if (segments.length === 1 && segments[0].type === 'text') {
+      return child;
+    }
+    return (
+      <React.Fragment key={childIdx}>
+        {segments.map((segment, segIdx) =>
+          segment.type === 'color' ? (
+            <ColorSwatchChip
+              key={`${segment.color.normalizedKey}-${segIdx}`}
+              color={segment.color}
+              variant="inline-text"
+              isUserBubble={isUserBubble}
+            />
+          ) : (
+            <React.Fragment key={segIdx}>{segment.value}</React.Fragment>
+          )
+        )}
+      </React.Fragment>
+    );
+  });
+}
+
 // Componente estável para blocos de código markdown, prevenindo unmount acidental de nós filhos (ex: MermaidBlock)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const MarkdownCode: React.FC<any> = ({ className, children, ...props }) => {
-  const childString = String(children);
-  const hasLanguage = /language-(\w+)/.test(className || '');
-  const isMultiline = childString.includes('\n');
-  const isInline = !hasLanguage && !isMultiline;
+const createMarkdownCode = (isUserBubble: boolean): React.FC<any> => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const MarkdownCodeRenderer: React.FC<any> = ({ className, children, ...props }) => {
+    const childString = String(children);
+    const hasLanguage = /language-(\w+)/.test(className || '');
+    const isMultiline = childString.includes('\n');
+    const isInline = !hasLanguage && !isMultiline;
 
-  if (isInline) {
-    return (
-      <code className="bg-base-300/70 text-primary px-1.5 py-0.5 rounded text-[12px] font-mono mx-0.5 align-baseline inline-block font-semibold" {...props}>
-        {children}
-      </code>
-    );
-  }
-  return <CodeBlock className={className}>{children}</CodeBlock>;
+    if (isInline) {
+      const parsedColor = parseExactColor(childString);
+      if (parsedColor) {
+        return (
+          <ColorSwatchChip
+            color={parsedColor}
+            variant="inline-code"
+            isUserBubble={isUserBubble}
+          />
+        );
+      }
+      return (
+        <code className="bg-base-300/70 text-primary px-1.5 py-0.5 rounded text-[12px] font-mono mx-0.5 align-baseline inline-block font-semibold" {...props}>
+          {children}
+        </code>
+      );
+    }
+    return <CodeBlock className={className}>{children}</CodeBlock>;
+  };
+  return MarkdownCodeRenderer;
 };
+
+const MarkdownCodeAssistant = createMarkdownCode(false);
+const MarkdownCodeUser = createMarkdownCode(true);
 
 const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerPort, subproject, onOpenFilePreview }) => {
   const isUser = message.role === 'user';
@@ -353,8 +404,40 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerP
     setTimeout(() => setCopiedMessage(false), 2000);
   };
 
+  const uniqueColors = useMemo(() => {
+    return extractUniqueColors(message.text || '');
+  }, [message.text]);
+
   const markdownComponents = useMemo(() => ({
-    code: MarkdownCode,
+    code: isUser ? MarkdownCodeUser : MarkdownCodeAssistant,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    p({ children, ...props }: any) {
+      return <p {...props}>{renderChildrenWithColorSwatches(children, isUser)}</p>;
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    li({ children, ...props }: any) {
+      return <li {...props}>{renderChildrenWithColorSwatches(children, isUser)}</li>;
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    td({ children, ...props }: any) {
+      return <td {...props}>{renderChildrenWithColorSwatches(children, isUser)}</td>;
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    th({ children, ...props }: any) {
+      return <th {...props}>{renderChildrenWithColorSwatches(children, isUser)}</th>;
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    strong({ children, ...props }: any) {
+      return <strong {...props}>{renderChildrenWithColorSwatches(children, isUser)}</strong>;
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    em({ children, ...props }: any) {
+      return <em {...props}>{renderChildrenWithColorSwatches(children, isUser)}</em>;
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    blockquote({ children, ...props }: any) {
+      return <blockquote {...props}>{renderChildrenWithColorSwatches(children, isUser)}</blockquote>;
+    },
     img({ src, alt }: { src?: string; alt?: string }) {
       return (
         <ChatMarkdownImage
@@ -438,7 +521,7 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerP
         </a>
       );
     }
-  }), [codeServerPort, subproject, onOpenFilePreview]);
+  }), [codeServerPort, subproject, onOpenFilePreview, isUser]);
 
   return (
     <div className={`chat ${isUser ? 'chat-end' : 'chat-start'} mb-4 animate-in fade-in duration-150`}>
@@ -584,6 +667,10 @@ const MessageItemComponent: React.FC<MessageItemProps> = ({ message, codeServerP
 
           {message.isStreaming && message.text && (
             <span className="inline-block w-2 h-4 ml-1 bg-primary animate-pulse align-middle" />
+          )}
+
+          {uniqueColors.length >= 2 && (
+            <MessageColorPalette colors={uniqueColors} isUserBubble={isUser} />
           )}
         </div>
 
