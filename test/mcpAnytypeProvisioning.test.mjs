@@ -556,3 +556,82 @@ test('validateStdioExecutable e mcpService.list: executável ausente reporta sta
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('mcpService.writeConfig e ensureClaudeCoreMcpServers: preservam modo 0640 e sincronizam ai-memory/anytype em settings.json (#278)', async () => {
+  const tmpDir = path.join(os.tmpdir(), `mcp-shared-perms-${randomUUID()}`);
+  await fs.mkdir(tmpDir, { recursive: true });
+
+  const mcpConfigPath = path.join(tmpDir, 'mcp_config.json');
+  const geminiSettingsPath = path.join(tmpDir, 'settings.json');
+  const claudeUserPath = path.join(tmpDir, '.claude.json');
+  const fakeCliPath = path.join(tmpDir, 'cli.mjs');
+  await fs.writeFile(fakeCliPath, '#!/usr/bin/env node\n', 'utf8');
+
+  await fs.writeFile(
+    mcpConfigPath,
+    JSON.stringify({
+      mcpServers: {
+        'ai-memory': {
+          url: 'http://192.168.31.5:49374/mcp?flavor=gemini',
+          serverUrl: 'http://192.168.31.5:49374/mcp?flavor=gemini',
+          headers: { Authorization: 'Bearer test-mem-token' },
+          disabled: false
+        },
+        anytype: {
+          command: fakeCliPath,
+          disabled: false,
+          env: { ANYTYPE_API_BASE_URL: 'http://192.168.31.5:31009' }
+        }
+      }
+    }),
+    { encoding: 'utf8', mode: 0o600 }
+  );
+  await fs.chmod(mcpConfigPath, 0o600);
+
+  await fs.writeFile(
+    geminiSettingsPath,
+    JSON.stringify({
+      permissions: { allow: ['mcp(*)'] },
+      mcpServers: {
+        figcraft: { command: '/workspace/.agents/bin/figcraft-cli', args: ['mcp', '--headless'] }
+      }
+    }),
+    { encoding: 'utf8', mode: 0o600 }
+  );
+  await fs.chmod(geminiSettingsPath, 0o600);
+
+  try {
+    await withIsolatedEnv(
+      {
+        MCP_CONFIG_PATH: mcpConfigPath,
+        GEMINI_SETTINGS_PATH: geminiSettingsPath,
+        CLAUDE_USER_CONFIG_FILE: claudeUserPath,
+        ANYTYPE_MCP_CLI_PATH: fakeCliPath,
+        SHARED_GEMINI_UID: String(process.getuid ? process.getuid() : 0),
+        SHARED_GEMINI_GID: String(process.getgid ? process.getgid() : 0)
+      },
+      async () => {
+        await mcpService.ensureClaudeCoreMcpServers();
+
+        const mcpStat = await fs.stat(mcpConfigPath);
+        const settingsStat = await fs.stat(geminiSettingsPath);
+        assert.equal(mcpStat.mode & 0o777, 0o640);
+        assert.equal(settingsStat.mode & 0o777, 0o640);
+
+        const settingsParsed = JSON.parse(await fs.readFile(geminiSettingsPath, 'utf8'));
+        assert.deepEqual(settingsParsed.permissions, { allow: ['mcp(*)'] });
+        assert.ok(settingsParsed.mcpServers.figcraft);
+        assert.ok(settingsParsed.mcpServers['ai-memory']);
+        assert.ok(settingsParsed.mcpServers.anytype);
+
+        await fs.chmod(mcpConfigPath, 0o600);
+        const cfg = await mcpService.readConfig();
+        await mcpService.writeConfig(cfg);
+        const afterWriteStat = await fs.stat(mcpConfigPath);
+        assert.equal(afterWriteStat.mode & 0o777, 0o640);
+      }
+    );
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
