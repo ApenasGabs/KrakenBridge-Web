@@ -65,7 +65,138 @@ export interface ClaudeCoreMcpProvisionResult {
   codeReviewGraph?: CodeReviewGraphProvisionResult;
 }
 
+const DEFAULT_SHARED_GEMINI_UID = 1000;
+const DEFAULT_SHARED_GEMINI_GID = 1000;
+const SHARED_GEMINI_FILE_MODE = 0o640;
+const GEMINI_SETTINGS_CORE_SERVERS = ['ai-memory', 'anytype'] as const;
+
 const getConfigPath = (): string => process.env.MCP_CONFIG_PATH || '/root/.gemini/config/mcp_config.json';
+
+const getGeminiSettingsPath = (): string | null => {
+  if (process.env.GEMINI_SETTINGS_PATH !== undefined) {
+    return process.env.GEMINI_SETTINGS_PATH.trim() || null;
+  }
+  if (process.env.MCP_CONFIG_PATH) {
+    const configDir = path.dirname(process.env.MCP_CONFIG_PATH);
+    if (path.basename(configDir) === 'config') {
+      const siblingSettings = path.join(path.dirname(configDir), 'settings.json');
+      if (fsSync.existsSync(siblingSettings)) return siblingSettings;
+    }
+    return null;
+  }
+  return '/root/.gemini/settings.json';
+};
+
+const parseEnvId = (raw: string | undefined): number | null => {
+  if (!raw?.trim()) return null;
+  const parsed = Number.parseInt(raw.trim(), 10);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+};
+
+/**
+ * Garante que arquivos de configuração compartilhados em `.gemini` permaneçam
+ * legíveis pelo usuário do container Paperclip (`node`, uid/gid 1000) mesmo
+ * quando escritos ou reescritos como `root`.
+ */
+export const ensureSharedGeminiFilePermissions = async (filePath: string): Promise<void> => {
+  const exists = await fs.access(filePath).then(() => true).catch(() => false);
+  if (!exists) return;
+
+  try {
+    await fs.chmod(filePath, SHARED_GEMINI_FILE_MODE);
+  } catch (err) {
+    console.warn(`[McpService] Falha ao ajustar permissão de ${filePath}:`, (err as Error).message);
+  }
+
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
+    let dirStat: fsSync.Stats | null = null;
+    try {
+      dirStat = await fs.stat(path.dirname(filePath));
+    } catch (err) {
+      console.warn(`[McpService] Falha ao ler stat do diretório de ${filePath}:`, (err as Error).message);
+    }
+
+    const targetUid =
+      parseEnvId(process.env.SHARED_GEMINI_UID) ??
+      (dirStat && dirStat.uid > 0 ? dirStat.uid : DEFAULT_SHARED_GEMINI_UID);
+    const targetGid =
+      parseEnvId(process.env.SHARED_GEMINI_GID) ??
+      (dirStat && dirStat.gid > 0 ? dirStat.gid : DEFAULT_SHARED_GEMINI_GID);
+
+    try {
+      await fs.chown(filePath, targetUid, targetGid);
+    } catch (err) {
+      console.warn(`[McpService] Falha ao ajustar proprietário de ${filePath}:`, (err as Error).message);
+    }
+  }
+};
+
+/**
+ * Sincroniza servidores essenciais de `mcp_config.json` para `settings.json`
+ * preservando permissões, workspaces confiáveis e demais servidores existentes.
+ */
+export const syncCoreServersToGeminiSettings = async (
+  mcpConfig: McpConfigFile,
+  settingsPath: string
+): Promise<boolean> => {
+  const exists = await fs.access(settingsPath).then(() => true).catch(() => false);
+  if (!exists && !process.env.GEMINI_SETTINGS_PATH?.trim()) {
+    return false;
+  }
+
+  let current: Record<string, unknown> = {};
+  if (exists) {
+    try {
+      const raw = await fs.readFile(settingsPath, 'utf8');
+      if (raw.trim()) {
+        const parsed = JSON.parse(raw);
+        if (!isPlainRecord(parsed)) {
+          console.warn(`[McpService] ${settingsPath} não é um objeto JSON válido; preservando arquivo original.`);
+          return false;
+        }
+        current = parsed;
+      }
+    } catch (err) {
+      console.warn(`[McpService] Erro ao ler ${settingsPath}; preservando arquivo original:`, (err as Error).message);
+      return false;
+    }
+  }
+
+  const sourceServers = isPlainRecord(mcpConfig.mcpServers) ? mcpConfig.mcpServers : {};
+  const existingTargetServers = isPlainRecord(current.mcpServers) ? { ...current.mcpServers } : {};
+  let changed = false;
+
+  for (const name of GEMINI_SETTINGS_CORE_SERVERS) {
+    const entry = sourceServers[name];
+    if (isPlainRecord(entry)) {
+      if (JSON.stringify(existingTargetServers[name]) !== JSON.stringify(entry)) {
+        existingTargetServers[name] = entry;
+        changed = true;
+      }
+    } else if (hasOwn(existingTargetServers, name)) {
+      delete existingTargetServers[name];
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    await fs.mkdir(path.dirname(settingsPath), { recursive: true });
+    await fs.writeFile(
+      settingsPath,
+      JSON.stringify({ ...current, mcpServers: existingTargetServers }, null, 2) + '\n',
+      { encoding: 'utf8', mode: SHARED_GEMINI_FILE_MODE }
+    );
+  }
+
+  await ensureSharedGeminiFilePermissions(settingsPath);
+  return changed;
+};
+
+const syncGeminiSettingsIfConfigured = async (mcpConfig: McpConfigFile): Promise<void> => {
+  const settingsPath = getGeminiSettingsPath();
+  if (!settingsPath) return;
+  await syncCoreServersToGeminiSettings(mcpConfig, settingsPath);
+};
 
 const getAnytypeCliPath = (): string => process.env.ANYTYPE_MCP_CLI_PATH || DEFAULT_ANYTYPE_CLI_PATH;
 
@@ -555,7 +686,12 @@ class McpService {
     try {
       const dir = path.dirname(configPath);
       await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(configPath, JSON.stringify(config, null, 2), 'utf8');
+      await fs.writeFile(configPath, JSON.stringify(config, null, 2), {
+        encoding: 'utf8',
+        mode: SHARED_GEMINI_FILE_MODE
+      });
+      await ensureSharedGeminiFilePermissions(configPath);
+      await syncGeminiSettingsIfConfigured(config);
       return true;
     } catch (e) {
       console.error('[McpService] Erro ao salvar mcp_config.json:', (e as Error).message);
@@ -797,6 +933,8 @@ class McpService {
     const action = enable ? 'enable' : 'disable';
     try {
       await execFileAsync('agy', ['mcp', action, trimmedName]);
+      await ensureSharedGeminiFilePermissions(getConfigPath());
+      await syncGeminiSettingsIfConfigured(await this.readConfig());
       return { success: true };
     } catch (e) {
       console.warn(`[McpService] Falha ao executar agy mcp ${action}:`, (e as Error).message);
@@ -1074,6 +1212,9 @@ class McpService {
     const anytype = await this.ensureAnytypeMcpServer();
     const aiMemory = await this.ensureAiMemoryMcpServer();
     const codeReviewGraph = await this.ensureCodeReviewGraphMcpServer();
+    const configPath = getConfigPath();
+    await ensureSharedGeminiFilePermissions(configPath);
+    await syncGeminiSettingsIfConfigured(await this.readConfig());
     return { anytype, aiMemory, codeReviewGraph };
   }
 }

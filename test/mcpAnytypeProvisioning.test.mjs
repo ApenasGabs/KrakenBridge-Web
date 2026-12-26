@@ -17,7 +17,9 @@ import {
   upsertAiMemoryInClaudeConfig,
   upsertCodeReviewGraphInClaudeConfig,
   validateStdioExecutable,
-  normalizeAiMemoryUrlForClaude
+  normalizeAiMemoryUrlForClaude,
+  ensureSharedGeminiFilePermissions,
+  syncCoreServersToGeminiSettings
 } from '../dist-server/services/mcpService.js';
 import { ensureClaudeJsonSymlink, claudeAuthService } from '../dist-server/services/claudeAuthService.js';
 
@@ -552,6 +554,183 @@ test('validateStdioExecutable e mcpService.list: executável ausente reporta sta
     );
     assert.equal(upserted.changed, true);
     assert.equal(upserted.nextConfig.mcpServers['code-review-graph'].command, existingPython);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('mcpService.writeConfig e ensureClaudeCoreMcpServers: preservam modo 0640 e sincronizam ai-memory/anytype em settings.json (#278)', async () => {
+  const tmpDir = path.join(os.tmpdir(), `mcp-shared-perms-${randomUUID()}`);
+  await fs.mkdir(tmpDir, { recursive: true });
+
+  const mcpConfigPath = path.join(tmpDir, 'mcp_config.json');
+  const geminiSettingsPath = path.join(tmpDir, 'settings.json');
+  const claudeUserPath = path.join(tmpDir, '.claude.json');
+  const fakeCliPath = path.join(tmpDir, 'cli.mjs');
+  await fs.writeFile(fakeCliPath, '#!/usr/bin/env node\n', 'utf8');
+
+  await fs.writeFile(
+    mcpConfigPath,
+    JSON.stringify({
+      mcpServers: {
+        'ai-memory': {
+          url: 'http://192.168.31.5:49374/mcp?flavor=gemini',
+          serverUrl: 'http://192.168.31.5:49374/mcp?flavor=gemini',
+          headers: { Authorization: 'Bearer test-mem-token' },
+          disabled: false
+        },
+        anytype: {
+          command: fakeCliPath,
+          disabled: false,
+          env: { ANYTYPE_API_BASE_URL: 'http://192.168.31.5:31009' }
+        }
+      }
+    }),
+    { encoding: 'utf8', mode: 0o600 }
+  );
+  await fs.chmod(mcpConfigPath, 0o600);
+
+  await fs.writeFile(
+    geminiSettingsPath,
+    JSON.stringify({
+      permissions: { allow: ['mcp(*)'] },
+      mcpServers: {
+        figcraft: { command: '/workspace/.agents/bin/figcraft-cli', args: ['mcp', '--headless'] }
+      }
+    }),
+    { encoding: 'utf8', mode: 0o600 }
+  );
+  await fs.chmod(geminiSettingsPath, 0o600);
+
+  try {
+    await withIsolatedEnv(
+      {
+        MCP_CONFIG_PATH: mcpConfigPath,
+        GEMINI_SETTINGS_PATH: geminiSettingsPath,
+        CLAUDE_USER_CONFIG_FILE: claudeUserPath,
+        ANYTYPE_MCP_CLI_PATH: fakeCliPath,
+        SHARED_GEMINI_UID: String(process.getuid ? process.getuid() : 0),
+        SHARED_GEMINI_GID: String(process.getgid ? process.getgid() : 0)
+      },
+      async () => {
+        await mcpService.ensureClaudeCoreMcpServers();
+
+        const mcpStat = await fs.stat(mcpConfigPath);
+        const settingsStat = await fs.stat(geminiSettingsPath);
+        assert.equal(mcpStat.mode & 0o777, 0o640);
+        assert.equal(settingsStat.mode & 0o777, 0o640);
+
+        const settingsParsed = JSON.parse(await fs.readFile(geminiSettingsPath, 'utf8'));
+        assert.deepEqual(settingsParsed.permissions, { allow: ['mcp(*)'] });
+        assert.ok(settingsParsed.mcpServers.figcraft);
+        assert.ok(settingsParsed.mcpServers['ai-memory']);
+        assert.ok(settingsParsed.mcpServers.anytype);
+
+        // Idempotência da sincronização
+        const cfg = await mcpService.readConfig();
+        const secondSync = await syncCoreServersToGeminiSettings(cfg, geminiSettingsPath);
+        assert.equal(secondSync, false);
+
+        // writeConfig deve restaurar 0640 e propagar mutações para settings.json
+        await fs.chmod(mcpConfigPath, 0o600);
+        cfg.mcpServers['ai-memory'].headers = { Authorization: 'Bearer updated-token' };
+        await mcpService.writeConfig(cfg);
+        const afterWriteStat = await fs.stat(mcpConfigPath);
+        assert.equal(afterWriteStat.mode & 0o777, 0o640);
+        const updatedSettings = JSON.parse(await fs.readFile(geminiSettingsPath, 'utf8'));
+        assert.equal(updatedSettings.mcpServers['ai-memory'].headers.Authorization, 'Bearer updated-token');
+
+        // Fallback toggle (sem agy no PATH) deve preservar 0640 e atualizar disabled em settings.json
+        const originalPath = process.env.PATH;
+        process.env.PATH = '/nonexistent-bin';
+        try {
+          const toggleRes = await mcpService.toggle('anytype', false);
+          assert.equal(toggleRes.success, true);
+          const afterFallbackSettings = JSON.parse(await fs.readFile(geminiSettingsPath, 'utf8'));
+          assert.equal(afterFallbackSettings.mcpServers.anytype.disabled, true);
+        } finally {
+          process.env.PATH = originalPath;
+        }
+
+        // Toggle via binário agy simulado que força 0600 deve restaurar 0640 e sincronizar settings.json
+        const fakeBinDir = path.join(tmpDir, 'fake-bin');
+        await fs.mkdir(fakeBinDir, { recursive: true });
+        const fakeAgy = path.join(fakeBinDir, 'agy');
+        await fs.writeFile(
+          fakeAgy,
+          `#!/usr/bin/env node
+const fs = require('fs');
+const cfgPath = ${JSON.stringify(mcpConfigPath)};
+const data = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+data.mcpServers.anytype.disabled = process.argv[3] === 'disable';
+fs.writeFileSync(cfgPath, JSON.stringify(data, null, 2));
+fs.chmodSync(cfgPath, 0o600);
+`,
+          { encoding: 'utf8', mode: 0o755 }
+        );
+        process.env.PATH = `${fakeBinDir}:${originalPath || ''}`;
+        try {
+          const enableRes = await mcpService.toggle('anytype', true);
+          assert.equal(enableRes.success, true);
+          const afterAgyStat = await fs.stat(mcpConfigPath);
+          assert.equal(afterAgyStat.mode & 0o777, 0o640);
+          const afterAgySettings = JSON.parse(await fs.readFile(geminiSettingsPath, 'utf8'));
+          assert.equal(afterAgySettings.mcpServers.anytype.disabled, false);
+        } finally {
+          process.env.PATH = originalPath;
+        }
+
+        // Remoção de servidor essencial também remove de settings.json
+        await mcpService.removeServer('anytype');
+        const afterRemoveSettings = JSON.parse(await fs.readFile(geminiSettingsPath, 'utf8'));
+        assert.equal(afterRemoveSettings.mcpServers.anytype, undefined);
+        assert.ok(afterRemoveSettings.mcpServers.figcraft);
+      }
+    );
+
+    // Quando rodando como root: testar fallback 1000:1000 e herança do diretório pai não-root
+    if (typeof process.getuid === 'function' && process.getuid() === 0) {
+      await withIsolatedEnv(
+        {
+          SHARED_GEMINI_UID: undefined,
+          SHARED_GEMINI_GID: undefined
+        },
+        async () => {
+          const rootOwnedDir = path.join(tmpDir, 'root-dir');
+          await fs.mkdir(rootOwnedDir, { recursive: true });
+          const fallbackFile = path.join(rootOwnedDir, 'mcp_config.json');
+          await fs.writeFile(fallbackFile, '{"mcpServers":{}}', { encoding: 'utf8', mode: 0o600 });
+          await ensureSharedGeminiFilePermissions(fallbackFile);
+          const fallbackStat = await fs.stat(fallbackFile);
+          assert.equal(fallbackStat.mode & 0o777, 0o640);
+          assert.equal(fallbackStat.uid, 1000);
+          assert.equal(fallbackStat.gid, 1000);
+
+          const customOwnedDir = path.join(tmpDir, 'custom-dir');
+          await fs.mkdir(customOwnedDir, { recursive: true });
+          await fs.chown(customOwnedDir, 1001, 1001);
+          const inheritedFile = path.join(customOwnedDir, 'mcp_config.json');
+          await fs.writeFile(inheritedFile, '{"mcpServers":{}}', { encoding: 'utf8', mode: 0o600 });
+          await ensureSharedGeminiFilePermissions(inheritedFile);
+          const inheritedStat = await fs.stat(inheritedFile);
+          assert.equal(inheritedStat.uid, 1001);
+          assert.equal(inheritedStat.gid, 1001);
+        }
+      );
+    }
+
+    // Proteção contra settings.json com JSON não-objeto ou inválido
+    const nonObjectSettings = path.join(tmpDir, 'non-object-settings.json');
+    await fs.writeFile(nonObjectSettings, '[]\n', 'utf8');
+    const nonObjChanged = await syncCoreServersToGeminiSettings({ mcpServers: { anytype: { command: fakeCliPath } } }, nonObjectSettings);
+    assert.equal(nonObjChanged, false);
+    assert.equal(await fs.readFile(nonObjectSettings, 'utf8'), '[]\n');
+
+    const invalidSettings = path.join(tmpDir, 'invalid-settings.json');
+    await fs.writeFile(invalidSettings, '{broken', 'utf8');
+    const invalidChanged = await syncCoreServersToGeminiSettings({ mcpServers: { anytype: { command: fakeCliPath } } }, invalidSettings);
+    assert.equal(invalidChanged, false);
+    assert.equal(await fs.readFile(invalidSettings, 'utf8'), '{broken');
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
