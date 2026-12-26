@@ -5,6 +5,13 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.66.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.66.0...v1.66.1) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **mcp:** address review findings on settings sync, error handling, and tests (Refs [#278](https://github.com/ApenasGabs/KrakenBridge-Web/issues/278)) ([389f601](https://github.com/ApenasGabs/KrakenBridge-Web/commit/389f601e641e7ac59bfe3385bdbd59610d9231e1))
+* **mcp:** preserve shared 0640 permissions and sync core servers to settings.json (Refs [#278](https://github.com/ApenasGabs/KrakenBridge-Web/issues/278)) ([96532e7](https://github.com/ApenasGabs/KrakenBridge-Web/commit/96532e7249ec47f617888046edb8a5cf5479e8e6))
+
 ## [1.66.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.65.1...v1.66.0) (2026-12-24)
 
 ### ✨ Features
