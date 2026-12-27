@@ -5,6 +5,16 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.67.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.66.1...v1.67.0) (2026-12-27)
+
+### ✨ Features
+
+* **mcp-hub:** OAuth 2.1 (MCP Auth), fix GET /mcp leak and add Vikunja (Refs [#280](https://github.com/ApenasGabs/KrakenBridge-Web/issues/280)) ([2c3b583](https://github.com/ApenasGabs/KrakenBridge-Web/commit/2c3b583c4d22972ca41205a9542e75342bfc3f07))
+
+### 🐛 Bug Fixes
+
+* **mcp-oauth:** fix CSP form-action redirect, enforce OAuth 2.1 token checks and CSRF cookie (Refs [#280](https://github.com/ApenasGabs/KrakenBridge-Web/issues/280)) ([c377586](https://github.com/ApenasGabs/KrakenBridge-Web/commit/c37758673a48d61a22f2dece70386117a71f5ecd))
+
 ## [1.66.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.66.0...v1.66.1) (2026-12-26)
 
 ### 🐛 Bug Fixes
