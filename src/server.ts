@@ -11,6 +11,7 @@ import { chatRouter } from './routes/chat.js';
 import { quotaRouter } from './routes/quota.js';
 import { mcpRouter } from './routes/mcp.js';
 import { mcpHubRouter } from './routes/mcpHub.js';
+import { mcpOAuthRouter } from './routes/mcpOAuth.js';
 import { systemRouter } from './routes/system.js';
 import { projectsRouter } from './routes/projects.js';
 import { memoryRouter } from './routes/memory.js';
@@ -47,6 +48,7 @@ const WORKSPACE_DIR = process.env.WORKSPACE_DIR || '/workspace';
 const CODE_SERVER_PORT = process.env.CODE_SERVER_PORT || '8089';
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cors());
 // Rotas com payload maior (edição in-app e upload de imagens) usam seus próprios parsers
 const globalJsonParser = express.json();
@@ -226,7 +228,10 @@ const registerRoutes = (prefix: string) => {
 registerRoutes('/api');
 registerRoutes('/chat/api');
 
-// Rota do MCP Hub Gateway (unifica ai-memory e anytype sob /mcp para acesso via Cloudflare/Claude)
+// Rotas OAuth 2.1 para o MCP Hub Gateway (/.well-known/* e /oauth/*)
+app.use(mcpOAuthRouter);
+
+// Rota do MCP Hub Gateway (unifica ai-memory, anytype e vikunja sob /mcp para acesso via Cloudflare/Claude)
 app.use('/mcp', mcpHubRouter);
 app.use('/chat/mcp', mcpHubRouter);
 
@@ -236,7 +241,9 @@ app.get('*', (req: Request, res: Response, next: NextFunction) => {
     req.path.startsWith('/api') ||
     req.path.startsWith('/chat/api') ||
     req.path.startsWith('/mcp') ||
-    req.path.startsWith('/chat/mcp')
+    req.path.startsWith('/chat/mcp') ||
+    req.path.startsWith('/.well-known') ||
+    req.path.startsWith('/oauth')
   ) {
     return next();
   }

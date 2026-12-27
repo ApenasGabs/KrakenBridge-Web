@@ -47,8 +47,8 @@ test('mcpHubService: notifications/initialized e ping respondem adequadamente', 
   assert.deepEqual(pingResp.result, {});
 });
 
-test('mcpHubService: agrega ferramentas do ai-memory e do anytype e roteia tools/call', async () => {
-  const hub = new McpHubService();
+test('mcpHubService: agrega ferramentas do ai-memory, anytype e vikunja e roteia tools/call', async () => {
+  const hub = new McpHubService({ vikunjaUrl: 'http://127.0.0.1:3456/api/v2/mcp', vikunjaToken: 'vk-test' });
 
   // Mock das chamadas downstream
   hub.callAiMemory = async (method, params) => {
@@ -87,7 +87,25 @@ test('mcpHubService: agrega ferramentas do ai-memory e do anytype e roteia tools
     return {};
   };
 
-  // 1. tools/list deve conter ferramentas de ambos os serviços
+  hub.callVikunja = async (method, params) => {
+    if (method === 'tools/list') {
+      return {
+        tools: [
+          { name: 'tasks_list', description: 'List Vikunja tasks' },
+          { name: 'memory_query', description: 'Colliding tool name' }
+        ]
+      };
+    }
+    if (method === 'tools/call') {
+      return {
+        content: [{ type: 'text', text: `Vikunja executou ${params.name} para projeto ${params.arguments?.project_id}` }],
+        isError: false
+      };
+    }
+    return {};
+  };
+
+  // 1. tools/list deve conter ferramentas dos três serviços (e resolver colisão de nome)
   const listResp = await hub.handleJsonRpc({
     jsonrpc: '2.0',
     id: 10,
@@ -100,6 +118,8 @@ test('mcpHubService: agrega ferramentas do ai-memory e do anytype e roteia tools
   assert.ok(toolNames.includes('memory_read_page'));
   assert.ok(toolNames.includes('API-search-global'));
   assert.ok(toolNames.includes('safe_append_object'));
+  assert.ok(toolNames.includes('tasks_list'));
+  assert.ok(toolNames.includes('vikunja_memory_query'));
 
   // 2. tools/call para tool de memória
   const memoryCall = await hub.handleJsonRpc({
@@ -131,7 +151,32 @@ test('mcpHubService: agrega ferramentas do ai-memory e do anytype e roteia tools
   assert.ok(anytypeCall.result.content[0].text.includes('Objeto Anytype alterado: obj-123'));
   assert.equal(anytypeCall.result.isError, false);
 
-  // 4. tools/call para tool desconhecida deve retornar isError: true e mensagem clara
+  // 4. tools/call para tool do vikunja (normal e com nome colidido traduzido)
+  const vikunjaCall = await hub.handleJsonRpc({
+    jsonrpc: '2.0',
+    id: 121,
+    method: 'tools/call',
+    params: {
+      name: 'tasks_list',
+      arguments: { project_id: 42 }
+    }
+  });
+  assert.equal(vikunjaCall.result.isError, false);
+  assert.ok(vikunjaCall.result.content[0].text.includes('Vikunja executou tasks_list para projeto 42'));
+
+  const vikunjaCollidingCall = await hub.handleJsonRpc({
+    jsonrpc: '2.0',
+    id: 122,
+    method: 'tools/call',
+    params: {
+      name: 'vikunja_memory_query',
+      arguments: { project_id: 7 }
+    }
+  });
+  assert.equal(vikunjaCollidingCall.result.isError, false);
+  assert.ok(vikunjaCollidingCall.result.content[0].text.includes('Vikunja executou memory_query para projeto 7'));
+
+  // 5. tools/call para tool desconhecida deve retornar isError: true e mensagem clara
   const unknownToolCall = await hub.handleJsonRpc({
     jsonrpc: '2.0',
     id: 13,
@@ -183,12 +228,24 @@ test('mcpHubRouter (HTTP Express): endpoints /mcp e /mcp/messages respondem via 
   };
 
   try {
-    // 1. GET /mcp status JSON (público)
-    const statusRes = await fetch(baseUrl);
+    // 1. GET /mcp sem autenticação quando KRAKEN_PIN configurado deve retornar 401 + WWW-Authenticate sem vazar IPs
+    if (process.env.KRAKEN_PIN) {
+      const unauthGet = await fetch(baseUrl);
+      assert.equal(unauthGet.status, 401);
+      const wwwAuth = unauthGet.headers.get('www-authenticate') || '';
+      assert.ok(wwwAuth.includes('resource_metadata='));
+      const unauthText = await unauthGet.text();
+      assert.ok(!unauthText.includes('192.168.'));
+      assert.ok(!unauthText.includes('cachedToolCount'));
+    }
+
+    // 1b. GET /mcp autenticado retorna status online sem vazar IPs internos
+    const statusRes = await fetch(baseUrl, { headers: authHeaders });
     assert.equal(statusRes.status, 200);
     const statusJson = await statusRes.json();
     assert.equal(statusJson.status, 'online');
     assert.equal(statusJson.service, 'Kraken MCP Hub Gateway');
+    assert.ok(!JSON.stringify(statusJson).includes('192.168.'));
 
     // 2. POST /mcp sem autenticação quando PIN configurado deve rejeitar com 401 se não houver token
     if (process.env.KRAKEN_PIN) {

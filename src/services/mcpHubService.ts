@@ -32,7 +32,34 @@ export interface McpHubOptions {
   anytypeCliPath?: string;
   anytypeBaseUrl?: string;
   anytypeHeaders?: string;
+  vikunjaUrl?: string;
+  vikunjaToken?: string;
 }
+
+const resolveVikunjaConfig = (): { url: string; token: string } => {
+  let url = (process.env.VIKUNJA_MCP_URL || '').trim();
+  let token = (process.env.VIKUNJA_MCP_TOKEN || process.env.VIKUNJA_API_TOKEN || '').trim();
+
+  if (!url || !token) {
+    try {
+      const configPath = process.env.MCP_CONFIG_PATH || '/root/.gemini/config/mcp_config.json';
+      if (fs.existsSync(configPath)) {
+        const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        const vikunjaServer = parsed.mcpServers?.vikunja;
+        if (vikunjaServer) {
+          if (!url) {
+            url = (vikunjaServer.url || vikunjaServer.serverUrl || '').trim();
+          }
+          if (!token && vikunjaServer.headers?.Authorization) {
+            token = String(vikunjaServer.headers.Authorization).replace(/^Bearer\s+/i, '').trim();
+          }
+        }
+      }
+    } catch {}
+  }
+
+  return { url, token };
+};
 
 const resolveAiMemoryToken = (): string => {
   if (process.env.AI_MEMORY_TOKEN) return process.env.AI_MEMORY_TOKEN.trim();
@@ -73,6 +100,8 @@ export class McpHubService {
   private anytypeCliPath: string;
   private anytypeBaseUrl: string;
   private anytypeHeaders: string;
+  private vikunjaUrl: string;
+  private vikunjaToken: string;
 
   private anytypeProcess: ChildProcess | null = null;
   private anytypeInitPromise: Promise<ChildProcess> | null = null;
@@ -90,9 +119,11 @@ export class McpHubService {
 
   private cachedTools: McpToolDefinition[] | null = null;
   private cacheExpiresAt = 0;
-  private toolSourceMap = new Map<string, 'ai-memory' | 'anytype'>();
+  private toolSourceMap = new Map<string, 'ai-memory' | 'anytype' | 'vikunja'>();
+  private toolRemoteNameMap = new Map<string, string>();
 
   constructor(options?: McpHubOptions) {
+    const vikunjaResolved = resolveVikunjaConfig();
     this.aiMemoryUrl =
       options?.aiMemoryUrl ||
       process.env.AI_MEMORY_MCP_URL ||
@@ -111,6 +142,8 @@ export class McpHubService {
     this.anytypeHeaders =
       options?.anytypeHeaders ||
       resolveAnytypeHeaders();
+    this.vikunjaUrl = options?.vikunjaUrl !== undefined ? options.vikunjaUrl : vikunjaResolved.url;
+    this.vikunjaToken = options?.vikunjaToken !== undefined ? options.vikunjaToken : vikunjaResolved.token;
   }
 
   public updateConfig(options: McpHubOptions): void {
@@ -119,6 +152,8 @@ export class McpHubService {
     if (options.anytypeCliPath) this.anytypeCliPath = options.anytypeCliPath;
     if (options.anytypeBaseUrl) this.anytypeBaseUrl = options.anytypeBaseUrl;
     if (options.anytypeHeaders) this.anytypeHeaders = options.anytypeHeaders;
+    if (options.vikunjaUrl !== undefined) this.vikunjaUrl = options.vikunjaUrl;
+    if (options.vikunjaToken !== undefined) this.vikunjaToken = options.vikunjaToken;
     this.invalidateCache();
     this.stopAnytypeProcess();
   }
@@ -127,26 +162,37 @@ export class McpHubService {
     this.cachedTools = null;
     this.cacheExpiresAt = 0;
     this.toolSourceMap.clear();
+    this.toolRemoteNameMap.clear();
   }
 
   /**
-   * Comunicação HTTP com o downstream ai-memory
+   * Comunicação HTTP genérica com downstream MCP (Streamable HTTP JSON / SSE)
    */
-  public async callAiMemory(method: string, params?: Record<string, unknown>): Promise<unknown> {
+  private async callHttpMcp(
+    label: string,
+    url: string,
+    token: string,
+    method: string,
+    params?: Record<string, unknown>
+  ): Promise<unknown> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
 
     try {
-      const response = await fetch(this.aiMemoryUrl, {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream'
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const response = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/event-stream',
-          Authorization: `Bearer ${this.aiMemoryToken}`
-        },
+        headers,
         body: JSON.stringify({
           jsonrpc: '2.0',
-          id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          id: `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           method,
           params: params || {}
         }),
@@ -154,7 +200,7 @@ export class McpHubService {
       });
 
       if (!response.ok) {
-        throw new Error(`ai-memory HTTP ${response.status}: ${response.statusText}`);
+        throw new Error(`${label} HTTP ${response.status}: ${response.statusText}`);
       }
 
       let json: JsonRpcResponse;
@@ -171,7 +217,7 @@ export class McpHubService {
           }
         }
         if (!dataPayload) {
-          throw new Error('ai-memory SSE response did not contain data payload');
+          throw new Error(`${label} SSE response did not contain data payload`);
         }
         json = JSON.parse(dataPayload) as JsonRpcResponse;
       } else {
@@ -179,13 +225,30 @@ export class McpHubService {
       }
 
       if (json.error) {
-        throw new Error(`ai-memory RPC error: ${json.error.message}`);
+        throw new Error(`${label} RPC error: ${json.error.message}`);
       }
 
       return json.result;
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  /**
+   * Comunicação HTTP com o downstream ai-memory
+   */
+  public async callAiMemory(method: string, params?: Record<string, unknown>): Promise<unknown> {
+    return this.callHttpMcp('ai-memory', this.aiMemoryUrl, this.aiMemoryToken, method, params);
+  }
+
+  /**
+   * Comunicação HTTP com o downstream Vikunja MCP
+   */
+  public async callVikunja(method: string, params?: Record<string, unknown>): Promise<unknown> {
+    if (!this.vikunjaUrl) {
+      throw new Error('Vikunja MCP URL não configurada.');
+    }
+    return this.callHttpMcp('vikunja', this.vikunjaUrl, this.vikunjaToken, method, params);
   }
 
   /**
@@ -383,6 +446,7 @@ export class McpHubService {
 
     const aggregatedTools: McpToolDefinition[] = [];
     this.toolSourceMap.clear();
+    this.toolRemoteNameMap.clear();
 
     // 1. Busca ferramentas do ai-memory
     try {
@@ -391,6 +455,7 @@ export class McpHubService {
         for (const tool of memoryResult.tools) {
           aggregatedTools.push(tool);
           this.toolSourceMap.set(tool.name, 'ai-memory');
+          this.toolRemoteNameMap.set(tool.name, tool.name);
         }
       }
     } catch (err) {
@@ -404,10 +469,28 @@ export class McpHubService {
         for (const tool of anytypeResult.tools) {
           aggregatedTools.push(tool);
           this.toolSourceMap.set(tool.name, 'anytype');
+          this.toolRemoteNameMap.set(tool.name, tool.name);
         }
       }
     } catch (err) {
       console.warn('[McpHubService] Aviso: Falha ao listar ferramentas do Anytype:', (err as Error).message);
+    }
+
+    // 3. Busca ferramentas do Vikunja (se configurado)
+    if (this.vikunjaUrl) {
+      try {
+        const vikunjaResult = (await this.callVikunja('tools/list')) as { tools?: McpToolDefinition[] };
+        if (Array.isArray(vikunjaResult?.tools)) {
+          for (const tool of vikunjaResult.tools) {
+            const exposedName = this.toolSourceMap.has(tool.name) ? `vikunja_${tool.name}` : tool.name;
+            aggregatedTools.push(exposedName === tool.name ? tool : { ...tool, name: exposedName });
+            this.toolSourceMap.set(exposedName, 'vikunja');
+            this.toolRemoteNameMap.set(exposedName, tool.name);
+          }
+        }
+      } catch (err) {
+        console.warn('[McpHubService] Aviso: Falha ao listar ferramentas do Vikunja:', (err as Error).message);
+      }
     }
 
     this.cachedTools = aggregatedTools;
@@ -431,7 +514,7 @@ export class McpHubService {
       } else if (name.startsWith('API-') || name.startsWith('safe_')) {
         source = 'anytype';
       } else {
-        // Atualiza a lista para tentar encontrar
+        // Atualiza a lista para tentar encontrar (inclui Vikunja e eventuais ferramentas novas)
         await this.listTools();
         source = this.toolSourceMap.get(name);
       }
@@ -444,9 +527,20 @@ export class McpHubService {
       };
     }
 
+    const remoteName = this.toolRemoteNameMap.get(name) || name;
+
     try {
       if (source === 'ai-memory') {
-        const result = (await this.callAiMemory('tools/call', { name, arguments: args || {} })) as {
+        const result = (await this.callAiMemory('tools/call', { name: remoteName, arguments: args || {} })) as {
+          content?: Array<{ type: string; text: string }>;
+          isError?: boolean;
+        };
+        return {
+          content: result?.content || [{ type: 'text', text: JSON.stringify(result) }],
+          isError: !!result?.isError
+        };
+      } else if (source === 'vikunja') {
+        const result = (await this.callVikunja('tools/call', { name: remoteName, arguments: args || {} })) as {
           content?: Array<{ type: string; text: string }>;
           isError?: boolean;
         };
@@ -455,7 +549,7 @@ export class McpHubService {
           isError: !!result?.isError
         };
       } else {
-        const result = (await this.callAnytype('tools/call', { name, arguments: args || {} })) as {
+        const result = (await this.callAnytype('tools/call', { name: remoteName, arguments: args || {} })) as {
           content?: Array<{ type: string; text: string }>;
           isError?: boolean;
         };
@@ -492,12 +586,13 @@ export class McpHubService {
             },
             serverInfo: {
               name: 'kraken-mcp-hub',
-              version: '1.0.0'
+              version: '1.1.0'
             },
             instructions:
-              'Kraken Unified MCP Hub (ai-memory + anytype for Homelab). ' +
+              'Kraken Unified MCP Hub (ai-memory + anytype + vikunja for Homelab). ' +
               'Memory tools (memory_*) handle persistent knowledge, decisions, and session context. ' +
-              'Anytype tools (API-*, safe_*) handle note objects, tags, and spaces with automated safety backups.'
+              'Anytype tools (API-*, safe_*) handle note objects, tags, and spaces with automated safety backups. ' +
+              'Vikunja tools (tasks_*, projects_*, buckets_*, labels_*) handle Kanban boards, projects, and team tasks.'
           }
         };
       }
@@ -563,14 +658,18 @@ export class McpHubService {
 
   public getStatus(): {
     aiMemoryUrl: string;
+    aiMemoryConfigured: boolean;
     anytypeBaseUrl: string;
     anytypeReady: boolean;
+    vikunjaConfigured: boolean;
     cachedToolCount: number;
   } {
     return {
       aiMemoryUrl: this.aiMemoryUrl,
+      aiMemoryConfigured: Boolean(this.aiMemoryUrl),
       anytypeBaseUrl: this.anytypeBaseUrl,
       anytypeReady: this.anytypeReady,
+      vikunjaConfigured: Boolean(this.vikunjaUrl),
       cachedToolCount: this.cachedTools ? this.cachedTools.length : 0
     };
   }
