@@ -93,10 +93,9 @@ const sha256Base64Url = (value: string): string =>
   crypto.createHash('sha256').update(value, 'utf8').digest('base64url');
 
 const timingSafeStringEqual = (a: string, b: string): boolean => {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 };
 
 export const isValidRedirectUri = (rawUri: string): boolean => {
@@ -493,12 +492,12 @@ export class McpOAuthService {
       throw new OAuthError('invalid_grant', 'Código de autorização já utilizado ou expirado.');
     }
 
-    if (input.clientId && input.clientId !== record.clientId) {
-      throw new OAuthError('invalid_grant', 'client_id não corresponde ao código emitido.');
+    if (!input.clientId || input.clientId !== record.clientId) {
+      throw new OAuthError('invalid_grant', 'client_id ausente ou não corresponde ao código emitido.');
     }
 
-    if (input.redirectUri && input.redirectUri !== record.redirectUri) {
-      throw new OAuthError('invalid_grant', 'redirect_uri não corresponde ao código emitido.');
+    if (!input.redirectUri || input.redirectUri !== record.redirectUri) {
+      throw new OAuthError('invalid_grant', 'redirect_uri ausente ou não corresponde ao código emitido.');
     }
 
     const computedChallenge = sha256Base64Url(input.codeVerifier);

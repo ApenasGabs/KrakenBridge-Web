@@ -19,11 +19,60 @@ export const resolvePublicOrigin = (req: Request): string => {
     }
   }
 
-  const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+  const rawProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim().toLowerCase();
   const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim();
   const host = forwardedHost || req.get('host') || 'localhost:8088';
-  const proto = forwardedProto || (host.includes('localhost') || host.startsWith('127.0.0.1') ? 'http' : req.protocol || 'https');
-  return `${proto}://${host}`.replace(/\/+$/, '');
+  const proto =
+    rawProto === 'http' || rawProto === 'https'
+      ? rawProto
+      : host.includes('localhost') || host.startsWith('127.0.0.1')
+        ? 'http'
+        : req.protocol === 'http' || req.protocol === 'https'
+          ? req.protocol
+          : 'https';
+
+  try {
+    return new URL(`${proto}://${host}`).origin;
+  } catch {
+    return 'http://localhost:8088';
+  }
+};
+
+const CSRF_COOKIE_NAME = 'kraken_oauth_csrf';
+
+const readCookie = (req: Request, name: string): string => {
+  const header = req.headers.cookie || '';
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return '';
+};
+
+const buildConsentCsp = (redirectUri: string): string => {
+  try {
+    const redirectOrigin = new URL(redirectUri).origin;
+    return `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${redirectOrigin}; frame-ancestors 'none'`;
+  } catch {
+    return "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'";
+  }
+};
+
+const setCsrfCookie = (req: Request, res: Response, token: string): void => {
+  const isSecure = resolvePublicOrigin(req).startsWith('https://');
+  const attrs = [
+    `${CSRF_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/oauth/authorize',
+    'Max-Age=600'
+  ];
+  if (isSecure) attrs.push('Secure');
+  res.setHeader('Set-Cookie', attrs.join('; '));
 };
 
 const renderConsentPage = (params: {
@@ -172,6 +221,9 @@ export const createMcpOAuthRouter = (oauthService: McpOAuthService = mcpOAuthSer
   const pinAttempts = new Map<string, { count: number; resetAt: number }>();
   const checkPinRateLimit = (ip: string): boolean => {
     const now = Date.now();
+    for (const [k, v] of pinAttempts.entries()) {
+      if (v.resetAt <= now) pinAttempts.delete(k);
+    }
     const rec = pinAttempts.get(ip);
     if (!rec || rec.resetAt <= now) {
       pinAttempts.set(ip, { count: 1, resetAt: now + 5 * 60 * 1000 });
@@ -183,20 +235,20 @@ export const createMcpOAuthRouter = (oauthService: McpOAuthService = mcpOAuthSer
   };
 
   // RFC 9728 — Protected Resource Metadata
-  const sendProtectedResourceMetadata = (req: Request, res: Response) => {
+  const makeProtectedResourceHandler = (resourcePath: string) => (req: Request, res: Response) => {
     const origin = resolvePublicOrigin(req);
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
-      resource: `${origin}/mcp`,
+      resource: `${origin}${resourcePath}`,
       authorization_servers: [origin],
       scopes_supported: ['mcp:read', 'mcp:write'],
       bearer_methods_supported: ['header']
     });
   };
 
-  router.get('/.well-known/oauth-protected-resource', sendProtectedResourceMetadata);
-  router.get('/.well-known/oauth-protected-resource/mcp', sendProtectedResourceMetadata);
-  router.get('/.well-known/oauth-protected-resource/chat/mcp', sendProtectedResourceMetadata);
+  router.get('/.well-known/oauth-protected-resource', makeProtectedResourceHandler('/mcp'));
+  router.get('/.well-known/oauth-protected-resource/mcp', makeProtectedResourceHandler('/mcp'));
+  router.get('/.well-known/oauth-protected-resource/chat/mcp', makeProtectedResourceHandler('/chat/mcp'));
 
   // RFC 8414 — Authorization Server Metadata
   router.get('/.well-known/oauth-authorization-server', (req: Request, res: Response) => {
@@ -257,9 +309,10 @@ export const createMcpOAuthRouter = (oauthService: McpOAuthService = mcpOAuthSer
       const csrfToken = oauthService.issueCsrfToken();
       const requirePin = Boolean((process.env.KRAKEN_PIN || '').trim());
 
+      setCsrfCookie(req, res, csrfToken);
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Frame-Options', 'DENY');
-      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+      res.setHeader('Content-Security-Policy', buildConsentCsp(validated.redirectUri));
       return res.status(200).type('html').send(
         renderConsentPage({
           clientName: validated.client.clientName,
@@ -300,8 +353,9 @@ export const createMcpOAuthRouter = (oauthService: McpOAuthService = mcpOAuthSer
       });
 
       const state = typeof body.state === 'string' ? body.state : '';
+      const cookieCsrf = readCookie(req, CSRF_COOKIE_NAME);
 
-      if (!oauthService.consumeCsrfToken(body.csrf_token)) {
+      if (!cookieCsrf || cookieCsrf !== body.csrf_token || !oauthService.consumeCsrfToken(body.csrf_token)) {
         return res.status(403).json({
           error: 'invalid_request',
           error_description: 'Token CSRF inválido ou expirado. Recarregue a página de autorização.'
@@ -326,9 +380,10 @@ export const createMcpOAuthRouter = (oauthService: McpOAuthService = mcpOAuthSer
 
       if (!oauthService.verifyPin(body.pin)) {
         const csrfToken = oauthService.issueCsrfToken();
+        setCsrfCookie(req, res, csrfToken);
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Frame-Options', 'DENY');
-        res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+        res.setHeader('Content-Security-Policy', buildConsentCsp(validated.redirectUri));
         return res.status(401).type('html').send(
           renderConsentPage({
             clientName: validated.client.clientName,

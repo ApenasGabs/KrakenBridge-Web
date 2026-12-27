@@ -17,6 +17,11 @@ const createPkcePair = () => {
   return { verifier, challenge };
 };
 
+const extractCookie = (res) => {
+  const setCookie = res.headers.get('set-cookie') || '';
+  return setCookie.split(';')[0] || '';
+};
+
 test('MCP OAuth 2.1: fluxo completo DCR -> Authorize (PIN + PKCE S256) -> Token -> /mcp -> Refresh Rotation -> Revoke', async () => {
   const prevPin = process.env.KRAKEN_PIN;
   const prevPublicUrl = process.env.KRAKEN_PUBLIC_URL;
@@ -65,6 +70,13 @@ test('MCP OAuth 2.1: fluxo completo DCR -> Authorize (PIN + PKCE S256) -> Token 
     assert.equal(prm.resource, 'https://kraken.apenasgabs.dev/mcp');
     assert.deepEqual(prm.authorization_servers, ['https://kraken.apenasgabs.dev']);
 
+    const prmChatRes = await fetch(`${origin}/.well-known/oauth-protected-resource/chat/mcp`, {
+      headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'kraken.apenasgabs.dev' }
+    });
+    assert.equal(prmChatRes.status, 200);
+    const prmChat = await prmChatRes.json();
+    assert.equal(prmChat.resource, 'https://kraken.apenasgabs.dev/chat/mcp');
+
     const asmRes = await fetch(`${origin}/.well-known/oauth-authorization-server`, {
       headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'kraken.apenasgabs.dev' }
     });
@@ -101,7 +113,17 @@ test('MCP OAuth 2.1: fluxo completo DCR -> Authorize (PIN + PKCE S256) -> Token 
     const dcr = await dcrRes.json();
     assert.ok(dcr.client_id.startsWith('kraken_mcp_'));
 
-    // 5. GET /oauth/authorize retorna tela HTML de consentimento com CSRF token
+    // 5. GET /oauth/authorize rejeita redirect_uri divergente
+    const badAuthGetUrl = new URL(`${origin}/oauth/authorize`);
+    badAuthGetUrl.searchParams.set('response_type', 'code');
+    badAuthGetUrl.searchParams.set('client_id', dcr.client_id);
+    badAuthGetUrl.searchParams.set('redirect_uri', 'https://attacker.example.com/cb');
+    badAuthGetUrl.searchParams.set('code_challenge', 'a'.repeat(43));
+    badAuthGetUrl.searchParams.set('code_challenge_method', 'S256');
+    const badAuthGet = await fetch(badAuthGetUrl);
+    assert.equal(badAuthGet.status, 400);
+
+    // 5b. GET /oauth/authorize retorna tela HTML de consentimento com CSRF token, cookie e CSP liberando origem do redirect
     const { verifier, challenge } = createPkcePair();
     const state = 'state-xyz-123';
     const authGetUrl = new URL(`${origin}/oauth/authorize`);
@@ -115,16 +137,43 @@ test('MCP OAuth 2.1: fluxo completo DCR -> Authorize (PIN + PKCE S256) -> Token 
 
     const authGet = await fetch(authGetUrl);
     assert.equal(authGet.status, 200);
+    const csp = authGet.headers.get('content-security-policy') || '';
+    assert.ok(csp.includes("form-action 'self' https://claude.ai"));
+    const cookie1 = extractCookie(authGet);
+    assert.ok(cookie1.startsWith('kraken_oauth_csrf='));
     const html = await authGet.text();
     const csrfMatch = /name="csrf_token" value="([^"]+)"/.exec(html);
     assert.ok(csrfMatch && csrfMatch[1]);
     const csrf1 = csrfMatch[1];
 
-    // 6. POST /oauth/authorize com PIN incorreto retorna 401 e novo CSRF token
-    const wrongPinRes = await fetch(`${origin}/oauth/authorize`, {
+    // 5c. POST /oauth/authorize sem cookie CSRF deve ser bloqueado (403)
+    const noCookieRes = await fetch(`${origin}/oauth/authorize`, {
       method: 'POST',
       redirect: 'manual',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        csrf_token: csrf1,
+        client_id: dcr.client_id,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        state,
+        scope: 'mcp:read mcp:write',
+        pin: '987654',
+        decision: 'approve'
+      })
+    });
+    assert.equal(noCookieRes.status, 403);
+
+    // 6. POST /oauth/authorize com PIN incorreto retorna 401 e novo CSRF token + cookie
+    const wrongPinRes = await fetch(`${origin}/oauth/authorize`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Cookie: cookie1
+      },
       body: new URLSearchParams({
         csrf_token: csrf1,
         client_id: dcr.client_id,
@@ -139,6 +188,7 @@ test('MCP OAuth 2.1: fluxo completo DCR -> Authorize (PIN + PKCE S256) -> Token 
       })
     });
     assert.equal(wrongPinRes.status, 401);
+    const cookie2 = extractCookie(wrongPinRes);
     const retryHtml = await wrongPinRes.text();
     const csrf2Match = /name="csrf_token" value="([^"]+)"/.exec(retryHtml);
     assert.ok(csrf2Match && csrf2Match[1]);
@@ -147,7 +197,10 @@ test('MCP OAuth 2.1: fluxo completo DCR -> Authorize (PIN + PKCE S256) -> Token 
     const okAuthRes = await fetch(`${origin}/oauth/authorize`, {
       method: 'POST',
       redirect: 'manual',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Cookie: cookie2
+      },
       body: new URLSearchParams({
         csrf_token: csrf2Match[1],
         client_id: dcr.client_id,
@@ -168,13 +221,50 @@ test('MCP OAuth 2.1: fluxo completo DCR -> Authorize (PIN + PKCE S256) -> Token 
     const code = loc.searchParams.get('code');
     assert.ok(code);
 
-    // 8. POST /oauth/token rejeita PKCE verifier errado e invalida o código (single-use)
-    const badPkceToken = await fetch(`${origin}/oauth/token`, {
+    // 8. POST /oauth/token rejeita ausência de client_id/redirect_uri (OAuth 2.1 §4.1.3)
+    const missingClientRes = await fetch(`${origin}/oauth/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         code,
+        code_verifier: verifier
+      })
+    });
+    assert.equal(missingClientRes.status, 400);
+
+    // Emite novo código para testar PKCE verifier errado e single-use
+    const authGetPkce = await fetch(authGetUrl);
+    const cookiePkce = extractCookie(authGetPkce);
+    const csrfPkce = /name="csrf_token" value="([^"]+)"/.exec(await authGetPkce.text())[1];
+    const okAuthPkce = await fetch(`${origin}/oauth/authorize`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Cookie: cookiePkce
+      },
+      body: new URLSearchParams({
+        csrf_token: csrfPkce,
+        client_id: dcr.client_id,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        state,
+        scope: 'mcp:read mcp:write',
+        pin: '987654',
+        decision: 'approve'
+      })
+    });
+    const codePkce = new URL(okAuthPkce.headers.get('location')).searchParams.get('code');
+
+    const badPkceToken = await fetch(`${origin}/oauth/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: codePkce,
         client_id: dcr.client_id,
         redirect_uri: redirectUri,
         code_verifier: 'wrong-verifier-value-that-should-fail-pkce-check'
@@ -184,11 +274,15 @@ test('MCP OAuth 2.1: fluxo completo DCR -> Authorize (PIN + PKCE S256) -> Token 
 
     // Emite novo código para testar troca bem-sucedida
     const authGet2 = await fetch(authGetUrl);
+    const cookie3 = extractCookie(authGet2);
     const csrf3 = /name="csrf_token" value="([^"]+)"/.exec(await authGet2.text())[1];
     const okAuthRes2 = await fetch(`${origin}/oauth/authorize`, {
       method: 'POST',
       redirect: 'manual',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Cookie: cookie3
+      },
       body: new URLSearchParams({
         csrf_token: csrf3,
         client_id: dcr.client_id,

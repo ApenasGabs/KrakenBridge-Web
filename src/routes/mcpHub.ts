@@ -43,9 +43,13 @@ export const createMcpHubRouter = (oauthService: McpOAuthService = mcpOAuthServi
 
     // Falha de autenticação — retorna 401 com discovery OAuth 2.1 (RFC 9728) sem vazar IPs ou metadados internos
     const origin = resolvePublicOrigin(req);
+    const metadataPath =
+      req.baseUrl === '/chat/mcp'
+        ? '/.well-known/oauth-protected-resource/chat/mcp'
+        : '/.well-known/oauth-protected-resource';
     res.setHeader(
       'WWW-Authenticate',
-      `Bearer realm="kraken-mcp-hub", resource_metadata="${origin}/.well-known/oauth-protected-resource"`
+      `Bearer realm="kraken-mcp-hub", resource_metadata="${origin}${metadataPath}"`
     );
     res.setHeader('Cache-Control', 'no-store');
 

@@ -55,7 +55,9 @@ const resolveVikunjaConfig = (): { url: string; token: string } => {
           }
         }
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[McpHubService] Aviso: falha ao ler configuração do Vikunja em mcp_config.json:', (err as Error).message);
+    }
   }
 
   return { url, token };
