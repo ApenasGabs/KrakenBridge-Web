@@ -118,7 +118,8 @@ export const createMcpHubRouter = (oauthService: McpOAuthService = mcpOAuthServi
       downstream: {
         aiMemory: status.aiMemoryConfigured,
         anytype: status.anytypeReady,
-        vikunja: status.vikunjaConfigured
+        vikunja: status.vikunjaConfigured,
+        floorcery: status.floorceryConfigured
       }
     });
   });
