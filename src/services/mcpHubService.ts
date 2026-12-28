@@ -26,6 +26,85 @@ export interface JsonRpcResponse {
   };
 }
 
+const MAX_TOOL_SCHEMA_BYTES = 16_000;
+const MAX_PROPERTY_SCHEMA_BYTES = 2_000;
+
+/**
+ * Compacta schemas JSON excessivamente grandes (>16KB) de downstreams MCP (ex.: unions Zod v4
+ * em apply_batch / propose_batch / replace_project / create_plan) para evitar que clientes MCP
+ * descartem silenciosamente a ferramenta por limite de tamanho/complexidade.
+ * Mantém todas as propriedades de topo, `required` e a validação completa no servidor downstream.
+ */
+export const compactOversizedToolSchema = (tool: McpToolDefinition): McpToolDefinition => {
+  if (!tool.inputSchema || typeof tool.inputSchema !== 'object') {
+    return tool;
+  }
+
+  const serialized = JSON.stringify(tool.inputSchema);
+  if (serialized.length <= MAX_TOOL_SCHEMA_BYTES) {
+    return tool;
+  }
+
+  const rawSchema = tool.inputSchema as Record<string, unknown>;
+  const rawProps = rawSchema.properties as Record<string, Record<string, unknown>> | undefined;
+  if (!rawProps || typeof rawProps !== 'object') {
+    return {
+      ...tool,
+      inputSchema: {
+        type: 'object',
+        additionalProperties: true
+      }
+    };
+  }
+
+  const compactedProps: Record<string, Record<string, unknown>> = {};
+  for (const [key, propSchema] of Object.entries(rawProps)) {
+    if (!propSchema || typeof propSchema !== 'object') {
+      continue;
+    }
+    const propSize = JSON.stringify(propSchema).length;
+    if (propSize <= MAX_PROPERTY_SCHEMA_BYTES) {
+      compactedProps[key] = propSchema;
+      continue;
+    }
+
+    const baseType =
+      typeof propSchema.type === 'string'
+        ? propSchema.type
+        : Array.isArray(propSchema.anyOf) && propSchema.anyOf.some((item) => (item as Record<string, unknown>)?.type === 'array')
+          ? 'array'
+          : 'object';
+    const existingDesc = typeof propSchema.description === 'string' ? propSchema.description.trim() : '';
+    const suffix = 'Schema detalhado compactado pelo Kraken MCP Hub; consulte get_project_schema quando precisar da especificação completa.';
+    const compacted: Record<string, unknown> = {
+      type: baseType,
+      description: existingDesc ? `${existingDesc} (${suffix})` : suffix
+    };
+    if (baseType === 'array') {
+      compacted.items = { type: 'object', additionalProperties: true };
+    } else if (baseType === 'object') {
+      compacted.additionalProperties = true;
+    }
+    compactedProps[key] = compacted;
+  }
+
+  const nextSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: compactedProps
+  };
+  if (Array.isArray(rawSchema.required)) {
+    nextSchema.required = rawSchema.required;
+  }
+  if (typeof rawSchema.additionalProperties === 'boolean') {
+    nextSchema.additionalProperties = rawSchema.additionalProperties;
+  }
+
+  return {
+    ...tool,
+    inputSchema: nextSchema
+  };
+};
+
 export interface McpHubOptions {
   aiMemoryUrl?: string;
   aiMemoryToken?: string;
@@ -734,10 +813,11 @@ export class McpHubService {
         const floorceryResult = (await this.callFloorcery('tools/list')) as { tools?: McpToolDefinition[] };
         if (Array.isArray(floorceryResult?.tools)) {
           for (const tool of floorceryResult.tools) {
-            const exposedName = this.toolSourceMap.has(tool.name) ? `floorcery_${tool.name}` : tool.name;
-            aggregatedTools.push(exposedName === tool.name ? tool : { ...tool, name: exposedName });
+            const compacted = compactOversizedToolSchema(tool);
+            const exposedName = this.toolSourceMap.has(compacted.name) ? `floorcery_${compacted.name}` : compacted.name;
+            aggregatedTools.push(exposedName === compacted.name ? compacted : { ...compacted, name: exposedName });
             this.toolSourceMap.set(exposedName, 'floorcery');
-            this.toolRemoteNameMap.set(exposedName, tool.name);
+            this.toolRemoteNameMap.set(exposedName, compacted.name);
           }
         }
       } catch (err) {

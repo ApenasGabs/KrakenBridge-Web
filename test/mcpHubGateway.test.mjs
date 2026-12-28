@@ -103,6 +103,72 @@ test('mcpHubService: agrega ferramentas do Floorcery, resolve colisão e preserv
   assert.ok(collidingCall.result.content[0].text.includes('Floorcery executou memory_query'));
 });
 
+test('mcpHubService: compacta inputSchema gigante (>16KB) de tools como apply_batch preservando campos de topo', async () => {
+  const hub = new McpHubService({
+    vikunjaUrl: '',
+    floorceryCommand: 'docker',
+    floorceryArgs: ['exec', '-i', 'floorcery', 'node', '/app/mcp/server.mjs']
+  });
+
+  const hugeOperationsSchema = {
+    type: 'array',
+    description: 'Lista de operações atômicas',
+    items: {
+      anyOf: Array.from({ length: 40 }, (_, i) => ({
+        type: 'object',
+        properties: {
+          type: { const: `op_${i}` },
+          payload: { type: 'string', description: 'x'.repeat(500) }
+        }
+      }))
+    }
+  };
+
+  hub.callAiMemory = async () => ({ tools: [] });
+  hub.callAnytype = async () => ({ tools: [] });
+  hub.callFloorcery = async (method) => {
+    if (method === 'tools/list') {
+      return {
+        tools: [
+          {
+            name: 'apply_batch',
+            description: 'Apply atomic batch',
+            inputSchema: {
+              $schema: 'https://json-schema.org/draft/2020-12/schema',
+              type: 'object',
+              properties: {
+                sessionId: { type: 'string', description: 'Session ID' },
+                expectedRevision: { type: 'number' },
+                operations: hugeOperationsSchema
+              },
+              required: ['sessionId', 'expectedRevision', 'operations']
+            }
+          },
+          {
+            name: 'list_sessions',
+            description: 'Small schema untouched',
+            inputSchema: { type: 'object', properties: {} }
+          }
+        ]
+      };
+    }
+    return {};
+  };
+
+  const listResp = await hub.handleJsonRpc({ jsonrpc: '2.0', id: 250, method: 'tools/list' });
+  const applyBatch = listResp.result.tools.find((t) => t.name === 'apply_batch');
+  assert.ok(applyBatch);
+  assert.ok(JSON.stringify(applyBatch.inputSchema).length < 2000);
+  assert.equal(applyBatch.inputSchema.$schema, undefined);
+  assert.deepEqual(applyBatch.inputSchema.required, ['sessionId', 'expectedRevision', 'operations']);
+  assert.equal(applyBatch.inputSchema.properties.sessionId.type, 'string');
+  assert.equal(applyBatch.inputSchema.properties.operations.type, 'array');
+  assert.equal(applyBatch.inputSchema.properties.operations.items.type, 'object');
+
+  const listSessions = listResp.result.tools.find((t) => t.name === 'list_sessions');
+  assert.deepEqual(listSessions.inputSchema, { type: 'object', properties: {} });
+});
+
 test('mcpHubService: notifications/initialized e ping respondem adequadamente', async () => {
   const hub = new McpHubService();
 
