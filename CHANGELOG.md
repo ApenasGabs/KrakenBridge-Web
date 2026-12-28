@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.68.1](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.68.0...v1.68.1) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* **mcp-hub:** compact oversized downstream MCP tool schemas (>16KB) (Refs [#284](https://github.com/ApenasGabs/KrakenBridge-Web/issues/284)) ([8284ac7](https://github.com/ApenasGabs/KrakenBridge-Web/commit/8284ac706a92ea98e65bae57391aeecfcaaa8b38))
+
 ## [1.68.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.67.0...v1.68.0) (2026-12-28)
 
 ### ✨ Features
