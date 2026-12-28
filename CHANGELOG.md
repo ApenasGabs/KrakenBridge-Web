@@ -5,6 +5,12 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [1.68.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.67.0...v1.68.0) (2026-12-28)
+
+### ✨ Features
+
+* **mcp-hub:** add Floorcery stdio downstream to Kraken MCP Hub Gateway (Refs [#282](https://github.com/ApenasGabs/KrakenBridge-Web/issues/282)) ([562b2a9](https://github.com/ApenasGabs/KrakenBridge-Web/commit/562b2a9b87cecd7c31d0501f8c8e1ad91046ef8c))
+
 ## [1.67.0](https://github.com/ApenasGabs/KrakenBridge-Web/compare/v1.66.1...v1.67.0) (2026-12-27)
 
 ### ✨ Features
