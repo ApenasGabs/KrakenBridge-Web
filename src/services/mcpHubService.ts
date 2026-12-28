@@ -34,7 +34,43 @@ export interface McpHubOptions {
   anytypeHeaders?: string;
   vikunjaUrl?: string;
   vikunjaToken?: string;
+  floorceryCommand?: string;
+  floorceryArgs?: string[];
 }
+
+const resolveFloorceryConfig = (): { command: string; args: string[] } => {
+  const envCmd = (process.env.FLOORCERY_MCP_COMMAND || '').trim();
+  if (envCmd) {
+    const rawArgs = (process.env.FLOORCERY_MCP_ARGS || '').trim();
+    if (!rawArgs) return { command: envCmd, args: [] };
+    try {
+      const parsed = JSON.parse(rawArgs);
+      if (Array.isArray(parsed)) {
+        return { command: envCmd, args: parsed.map(String) };
+      }
+    } catch {
+      return { command: envCmd, args: rawArgs.split(/\s+/).filter(Boolean) };
+    }
+  }
+
+  try {
+    const configPath = process.env.MCP_CONFIG_PATH || '/root/.gemini/config/mcp_config.json';
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      const floorceryServer = parsed.mcpServers?.floorcery;
+      if (floorceryServer && floorceryServer.disabled !== true && floorceryServer.command) {
+        return {
+          command: String(floorceryServer.command).trim(),
+          args: Array.isArray(floorceryServer.args) ? floorceryServer.args.map(String) : []
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('[McpHubService] Aviso: falha ao ler configuração do Floorcery em mcp_config.json:', (err as Error).message);
+  }
+
+  return { command: '', args: [] };
+};
 
 const resolveVikunjaConfig = (): { url: string; token: string } => {
   let url = (process.env.VIKUNJA_MCP_URL || '').trim();
@@ -104,6 +140,8 @@ export class McpHubService {
   private anytypeHeaders: string;
   private vikunjaUrl: string;
   private vikunjaToken: string;
+  private floorceryCommand: string;
+  private floorceryArgs: string[];
 
   private anytypeProcess: ChildProcess | null = null;
   private anytypeInitPromise: Promise<ChildProcess> | null = null;
@@ -119,13 +157,28 @@ export class McpHubService {
   private anytypeNextId = 1;
   private anytypeReady = false;
 
+  private floorceryProcess: ChildProcess | null = null;
+  private floorceryInitPromise: Promise<ChildProcess> | null = null;
+  private floorceryPendingRequests = new Map<
+    string | number,
+    {
+      resolve: (value: unknown) => void;
+      reject: (reason?: unknown) => void;
+      timeout: NodeJS.Timeout;
+    }
+  >();
+  private floorceryStdoutBuffer = '';
+  private floorceryNextId = 1;
+  private floorceryReady = false;
+
   private cachedTools: McpToolDefinition[] | null = null;
   private cacheExpiresAt = 0;
-  private toolSourceMap = new Map<string, 'ai-memory' | 'anytype' | 'vikunja'>();
+  private toolSourceMap = new Map<string, 'ai-memory' | 'anytype' | 'vikunja' | 'floorcery'>();
   private toolRemoteNameMap = new Map<string, string>();
 
   constructor(options?: McpHubOptions) {
     const vikunjaResolved = resolveVikunjaConfig();
+    const floorceryResolved = resolveFloorceryConfig();
     this.aiMemoryUrl =
       options?.aiMemoryUrl ||
       process.env.AI_MEMORY_MCP_URL ||
@@ -146,6 +199,8 @@ export class McpHubService {
       resolveAnytypeHeaders();
     this.vikunjaUrl = options?.vikunjaUrl !== undefined ? options.vikunjaUrl : vikunjaResolved.url;
     this.vikunjaToken = options?.vikunjaToken !== undefined ? options.vikunjaToken : vikunjaResolved.token;
+    this.floorceryCommand = options?.floorceryCommand !== undefined ? options.floorceryCommand : floorceryResolved.command;
+    this.floorceryArgs = options?.floorceryArgs !== undefined ? options.floorceryArgs : floorceryResolved.args;
   }
 
   public updateConfig(options: McpHubOptions): void {
@@ -156,8 +211,11 @@ export class McpHubService {
     if (options.anytypeHeaders) this.anytypeHeaders = options.anytypeHeaders;
     if (options.vikunjaUrl !== undefined) this.vikunjaUrl = options.vikunjaUrl;
     if (options.vikunjaToken !== undefined) this.vikunjaToken = options.vikunjaToken;
+    if (options.floorceryCommand !== undefined) this.floorceryCommand = options.floorceryCommand;
+    if (options.floorceryArgs !== undefined) this.floorceryArgs = options.floorceryArgs;
     this.invalidateCache();
     this.stopAnytypeProcess();
+    this.stopFloorceryProcess();
   }
 
   public invalidateCache(): void {
@@ -438,6 +496,181 @@ export class McpHubService {
   }
 
   /**
+   * Gerenciamento do processo child Floorcery MCP via Stdio com single-flight (mutex)
+   */
+  private async ensureFloorceryProcess(): Promise<ChildProcess> {
+    if (this.floorceryProcess && !this.floorceryProcess.killed && this.floorceryReady) {
+      return this.floorceryProcess;
+    }
+
+    if (this.floorceryInitPromise) {
+      return this.floorceryInitPromise;
+    }
+
+    this.floorceryInitPromise = this.startFloorceryProcess();
+    try {
+      return await this.floorceryInitPromise;
+    } finally {
+      this.floorceryInitPromise = null;
+    }
+  }
+
+  private async startFloorceryProcess(): Promise<ChildProcess> {
+    if (!this.floorceryCommand) {
+      throw new Error('Floorcery MCP command não configurado.');
+    }
+
+    this.stopFloorceryProcess();
+
+    const child = spawn(this.floorceryCommand, this.floorceryArgs, {
+      env: process.env,
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+
+    this.floorceryProcess = child;
+    this.floorceryStdoutBuffer = '';
+    this.floorceryReady = false;
+
+    child.stdout?.on('data', (data: Buffer) => {
+      this.handleFloorceryStdout(data.toString());
+    });
+
+    child.stderr?.on('data', () => {
+      // Ignora logs operacionais em stderr
+    });
+
+    child.on('close', () => {
+      this.cleanupFloorceryProcess();
+    });
+
+    child.on('error', () => {
+      this.cleanupFloorceryProcess();
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      const initId = this.floorceryNextId++;
+      const timeout = setTimeout(() => {
+        this.floorceryPendingRequests.delete(initId);
+        reject(new Error('Timeout ao inicializar Floorcery MCP child process'));
+      }, 15000);
+
+      this.floorceryPendingRequests.set(initId, {
+        resolve: () => {
+          this.floorceryReady = true;
+          child.stdin?.write(
+            JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n'
+          );
+          resolve();
+        },
+        reject: (err) => {
+          reject(err);
+        },
+        timeout
+      });
+
+      child.stdin?.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: initId,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2024-11-05',
+            capabilities: {},
+            clientInfo: { name: 'kraken-mcp-hub', version: '1.1.0' }
+          }
+        }) + '\n'
+      );
+    });
+
+    return child;
+  }
+
+  private handleFloorceryStdout(chunk: string): void {
+    this.floorceryStdoutBuffer += chunk;
+    const lines = this.floorceryStdoutBuffer.split('\n');
+    this.floorceryStdoutBuffer = lines.pop() || '';
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      try {
+        const msg = JSON.parse(trimmed) as JsonRpcResponse;
+        if (msg.id !== undefined && msg.id !== null) {
+          const pending = this.floorceryPendingRequests.get(msg.id);
+          if (pending) {
+            clearTimeout(pending.timeout);
+            this.floorceryPendingRequests.delete(msg.id);
+
+            if (msg.error) {
+              pending.reject(new Error(msg.error.message || 'Erro RPC Floorcery'));
+            } else {
+              pending.resolve(msg.result);
+            }
+          }
+        }
+      } catch {
+        // Linha não-JSON ignorada
+      }
+    }
+  }
+
+  private cleanupFloorceryProcess(): void {
+    this.floorceryReady = false;
+    this.floorceryProcess = null;
+    this.floorceryInitPromise = null;
+    for (const [, req] of this.floorceryPendingRequests) {
+      clearTimeout(req.timeout);
+      req.reject(new Error('Processo Floorcery MCP encerrado inesperadamente'));
+    }
+    this.floorceryPendingRequests.clear();
+  }
+
+  public stopFloorceryProcess(): void {
+    if (this.floorceryProcess) {
+      try {
+        this.floorceryProcess.kill();
+      } catch {
+        // noop
+      }
+    }
+    this.cleanupFloorceryProcess();
+  }
+
+  /**
+   * Comunicação Stdio com o downstream Floorcery
+   */
+  public async callFloorcery(method: string, params?: Record<string, unknown>): Promise<unknown> {
+    if (!this.floorceryCommand) {
+      throw new Error('Floorcery MCP command não configurado.');
+    }
+    const child = await this.ensureFloorceryProcess();
+
+    return new Promise((resolve, reject) => {
+      const id = this.floorceryNextId++;
+      const timeout = setTimeout(() => {
+        this.floorceryPendingRequests.delete(id);
+        reject(new Error(`Timeout na chamada Floorcery MCP (${method})`));
+      }, 35000);
+
+      this.floorceryPendingRequests.set(id, {
+        resolve,
+        reject,
+        timeout
+      });
+
+      const payload = JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method,
+        params: params || {}
+      }) + '\n';
+
+      child.stdin?.write(payload);
+    });
+  }
+
+  /**
    * Catálogo de ferramentas unificado com agregação resiliente
    */
   public async listTools(): Promise<McpToolDefinition[]> {
@@ -495,6 +728,23 @@ export class McpHubService {
       }
     }
 
+    // 4. Busca ferramentas do Floorcery (se configurado)
+    if (this.floorceryCommand) {
+      try {
+        const floorceryResult = (await this.callFloorcery('tools/list')) as { tools?: McpToolDefinition[] };
+        if (Array.isArray(floorceryResult?.tools)) {
+          for (const tool of floorceryResult.tools) {
+            const exposedName = this.toolSourceMap.has(tool.name) ? `floorcery_${tool.name}` : tool.name;
+            aggregatedTools.push(exposedName === tool.name ? tool : { ...tool, name: exposedName });
+            this.toolSourceMap.set(exposedName, 'floorcery');
+            this.toolRemoteNameMap.set(exposedName, tool.name);
+          }
+        }
+      } catch (err) {
+        console.warn('[McpHubService] Aviso: Falha ao listar ferramentas do Floorcery:', (err as Error).message);
+      }
+    }
+
     this.cachedTools = aggregatedTools;
     this.cacheExpiresAt = now + 45000; // Cache de 45 segundos
 
@@ -507,7 +757,7 @@ export class McpHubService {
   public async callTool(
     name: string,
     args?: Record<string, unknown>
-  ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
+  ): Promise<{ content: Array<Record<string, unknown>>; isError?: boolean }> {
     let source = this.toolSourceMap.get(name);
 
     if (!source) {
@@ -516,7 +766,7 @@ export class McpHubService {
       } else if (name.startsWith('API-') || name.startsWith('safe_')) {
         source = 'anytype';
       } else {
-        // Atualiza a lista para tentar encontrar (inclui Vikunja e eventuais ferramentas novas)
+        // Atualiza a lista para tentar encontrar (inclui Vikunja, Floorcery e eventuais ferramentas novas)
         await this.listTools();
         source = this.toolSourceMap.get(name);
       }
@@ -534,7 +784,7 @@ export class McpHubService {
     try {
       if (source === 'ai-memory') {
         const result = (await this.callAiMemory('tools/call', { name: remoteName, arguments: args || {} })) as {
-          content?: Array<{ type: string; text: string }>;
+          content?: Array<Record<string, unknown>>;
           isError?: boolean;
         };
         return {
@@ -543,7 +793,16 @@ export class McpHubService {
         };
       } else if (source === 'vikunja') {
         const result = (await this.callVikunja('tools/call', { name: remoteName, arguments: args || {} })) as {
-          content?: Array<{ type: string; text: string }>;
+          content?: Array<Record<string, unknown>>;
+          isError?: boolean;
+        };
+        return {
+          content: result?.content || [{ type: 'text', text: JSON.stringify(result) }],
+          isError: !!result?.isError
+        };
+      } else if (source === 'floorcery') {
+        const result = (await this.callFloorcery('tools/call', { name: remoteName, arguments: args || {} })) as {
+          content?: Array<Record<string, unknown>>;
           isError?: boolean;
         };
         return {
@@ -552,7 +811,7 @@ export class McpHubService {
         };
       } else {
         const result = (await this.callAnytype('tools/call', { name: remoteName, arguments: args || {} })) as {
-          content?: Array<{ type: string; text: string }>;
+          content?: Array<Record<string, unknown>>;
           isError?: boolean;
         };
         return {
@@ -591,10 +850,11 @@ export class McpHubService {
               version: '1.1.0'
             },
             instructions:
-              'Kraken Unified MCP Hub (ai-memory + anytype + vikunja for Homelab). ' +
+              'Kraken Unified MCP Hub (ai-memory + anytype + vikunja + floorcery for Homelab). ' +
               'Memory tools (memory_*) handle persistent knowledge, decisions, and session context. ' +
               'Anytype tools (API-*, safe_*) handle note objects, tags, and spaces with automated safety backups. ' +
-              'Vikunja tools (tasks_*, projects_*, buckets_*, labels_*) handle Kanban boards, projects, and team tasks.'
+              'Vikunja tools (tasks_*, projects_*, buckets_*, labels_*) handle Kanban boards, projects, and team tasks. ' +
+              'Floorcery tools (list_sessions, get_project, search_catalog, apply_batch, set_floor_plan, prepare_render, etc.) handle 2D/3D floor plans and interior design.'
           }
         };
       }
@@ -664,6 +924,8 @@ export class McpHubService {
     anytypeBaseUrl: string;
     anytypeReady: boolean;
     vikunjaConfigured: boolean;
+    floorceryConfigured: boolean;
+    floorceryReady: boolean;
     cachedToolCount: number;
   } {
     return {
@@ -672,6 +934,8 @@ export class McpHubService {
       anytypeBaseUrl: this.anytypeBaseUrl,
       anytypeReady: this.anytypeReady,
       vikunjaConfigured: Boolean(this.vikunjaUrl),
+      floorceryConfigured: Boolean(this.floorceryCommand),
+      floorceryReady: this.floorceryReady,
       cachedToolCount: this.cachedTools ? this.cachedTools.length : 0
     };
   }

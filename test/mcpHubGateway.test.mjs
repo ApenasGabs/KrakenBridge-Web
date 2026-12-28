@@ -26,6 +26,81 @@ test('mcpHubService: responde ao handshake initialize com protocolo 2024-11-05',
   assert.equal(response.result.protocolVersion, '2024-11-05');
   assert.equal(response.result.serverInfo.name, 'kraken-mcp-hub');
   assert.ok(response.result.instructions.includes('ai-memory'));
+  assert.ok(response.result.instructions.includes('floorcery'));
+});
+
+test('mcpHubService: agrega ferramentas do Floorcery, resolve colisão e preserva retorno multimodal', async () => {
+  const hub = new McpHubService({
+    vikunjaUrl: '',
+    floorceryCommand: 'docker',
+    floorceryArgs: ['exec', '-i', 'floorcery', 'node', '/app/mcp/server.mjs']
+  });
+
+  hub.callAiMemory = async (method) => {
+    if (method === 'tools/list') {
+      return { tools: [{ name: 'memory_query', description: 'Search memory' }] };
+    }
+    return {};
+  };
+
+  hub.callAnytype = async (method) => {
+    if (method === 'tools/list') {
+      return { tools: [{ name: 'API-search-global', description: 'Search anytype' }] };
+    }
+    return {};
+  };
+
+  hub.callFloorcery = async (method, params) => {
+    if (method === 'tools/list') {
+      return {
+        tools: [
+          { name: 'list_sessions', description: 'List open Floorcery tabs' },
+          { name: 'capture_view', description: 'Capture 3D canvas as PNG' },
+          { name: 'memory_query', description: 'Colliding tool name' }
+        ]
+      };
+    }
+    if (method === 'tools/call') {
+      if (params.name === 'capture_view') {
+        return {
+          content: [{ type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
+          isError: false
+        };
+      }
+      return {
+        content: [{ type: 'text', text: `Floorcery executou ${params.name}` }],
+        isError: false
+      };
+    }
+    return {};
+  };
+
+  const listResp = await hub.handleJsonRpc({ jsonrpc: '2.0', id: 201, method: 'tools/list' });
+  const names = listResp.result.tools.map((t) => t.name);
+  assert.ok(names.includes('list_sessions'));
+  assert.ok(names.includes('capture_view'));
+  assert.ok(names.includes('floorcery_memory_query'));
+  assert.equal(hub.getStatus().floorceryConfigured, true);
+
+  const imgCall = await hub.handleJsonRpc({
+    jsonrpc: '2.0',
+    id: 202,
+    method: 'tools/call',
+    params: { name: 'capture_view', arguments: { sessionId: 'tab-1' } }
+  });
+  assert.equal(imgCall.result.isError, false);
+  assert.equal(imgCall.result.content[0].type, 'image');
+  assert.equal(imgCall.result.content[0].mimeType, 'image/png');
+  assert.equal(imgCall.result.content[0].data, 'iVBORw0KGgo=');
+
+  const collidingCall = await hub.handleJsonRpc({
+    jsonrpc: '2.0',
+    id: 203,
+    method: 'tools/call',
+    params: { name: 'floorcery_memory_query', arguments: {} }
+  });
+  assert.equal(collidingCall.result.isError, false);
+  assert.ok(collidingCall.result.content[0].text.includes('Floorcery executou memory_query'));
 });
 
 test('mcpHubService: notifications/initialized e ping respondem adequadamente', async () => {
@@ -48,7 +123,7 @@ test('mcpHubService: notifications/initialized e ping respondem adequadamente', 
 });
 
 test('mcpHubService: agrega ferramentas do ai-memory, anytype e vikunja e roteia tools/call', async () => {
-  const hub = new McpHubService({ vikunjaUrl: 'http://127.0.0.1:3456/api/v2/mcp', vikunjaToken: 'vk-test' });
+  const hub = new McpHubService({ vikunjaUrl: 'http://127.0.0.1:3456/api/v2/mcp', vikunjaToken: 'vk-test', floorceryCommand: '' });
 
   // Mock das chamadas downstream
   hub.callAiMemory = async (method, params) => {
