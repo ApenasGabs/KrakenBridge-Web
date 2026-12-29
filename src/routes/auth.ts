@@ -10,6 +10,7 @@ import { vercelAuthService } from '../services/vercelAuthService.js';
 import { cloudflareAuthService } from '../services/cloudflareAuthService.js';
 import { claudeAuthService } from '../services/claudeAuthService.js';
 import { backupDeployService } from '../services/backupDeployService.js';
+import { invalidateModelsCache } from './config.js';
 
 export const authRouter = Router();
 
@@ -466,6 +467,9 @@ authRouter.post('/claude/submit-code', async (req: Request, res: Response) => {
       });
     }
     const result = await claudeAuthService.submitCode(code);
+    if (result.success) {
+      await invalidateModelsCache(true);
+    }
     res.status(result.success ? 200 : 400).json(result);
   } catch (err) {
     res.status(500).json({
@@ -481,6 +485,7 @@ authRouter.post('/claude/submit-code', async (req: Request, res: Response) => {
 authRouter.post('/claude/logout', async (_req: Request, res: Response) => {
   try {
     const result = await claudeAuthService.logout();
+    await invalidateModelsCache(true);
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -491,7 +496,10 @@ authRouter.post('/claude/logout', async (_req: Request, res: Response) => {
 authRouter.post('/keys', async (req: Request, res: Response) => {
   const { geminiApiKey, anthropicApiKey, openaiApiKey, groqApiKey, aistudioApiKey } = req.body || {};
   if (geminiApiKey) process.env.GEMINI_API_KEY = geminiApiKey.trim();
-  if (anthropicApiKey) process.env.ANTHROPIC_API_KEY = anthropicApiKey.trim();
+  if (anthropicApiKey) {
+    process.env.ANTHROPIC_API_KEY = anthropicApiKey.trim();
+    await invalidateModelsCache(true);
+  }
   if (openaiApiKey) process.env.OPENAI_API_KEY = openaiApiKey.trim();
   if (groqApiKey) process.env.GROQ_API_KEY = groqApiKey.trim();
   if (aistudioApiKey) process.env.AISTUDIO_API_KEY = aistudioApiKey.trim();

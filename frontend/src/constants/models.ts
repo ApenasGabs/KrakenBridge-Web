@@ -1,7 +1,7 @@
 import type { ChatOptions, ConversationSession, ModelOption } from '../types';
 
 export const DEFAULT_AGY_MODEL = 'gemini-4-hydrogen-high';
-export const DEFAULT_CLAUDE_MODEL = 'claude-3-7-sonnet-20250219';
+export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-6';
 
 export const DEFAULT_MODEL_OPTIONS: ModelOption[] = [
   // Google Antigravity (AGY)
@@ -15,12 +15,13 @@ export const DEFAULT_MODEL_OPTIONS: ModelOption[] = [
   { id: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)', agent: 'antigravity' },
   { id: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 High', agent: 'antigravity' },
   { id: 'claude-sonnet-5-5-high', name: 'Claude Sonnet 5.5 High', agent: 'antigravity' },
-  // Claude Code CLI
-  { id: 'claude-3-7-sonnet-20250219', name: 'Claude 3.7 Sonnet', agent: 'claude' },
-  { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', agent: 'claude' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5 (CLI)', agent: 'claude' },
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5 (CLI)', agent: 'claude' },
-  { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', agent: 'claude' }
+  // Claude Code CLI (bootstrap fallback antes do fetch dinâmico de /api/config/models)
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', agent: 'claude' },
+  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', agent: 'claude' },
+  { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', agent: 'claude' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', agent: 'claude' },
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', agent: 'claude' },
+  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', agent: 'claude' }
 ];
 
 const AGY_EFFORT_SUFFIX_RE = /-(xhigh|high|medium|low)$/i;

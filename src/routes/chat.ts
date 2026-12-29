@@ -33,6 +33,7 @@ import {
   resolveClaudeModelFallback
 } from '../config/models.js';
 import { getLivingAgyModels } from './config.js';
+import { getLivingClaudeModels } from '../services/claudeModelsService.js';
 import {
   sanitizeChatAttachments,
   buildPromptWithAttachments
@@ -426,11 +427,21 @@ chatRouter.post('/', async (req: Request, res: Response) => {
       console.warn('[KrakenBridge] Falha ao validar modelo no catálogo vivo do agy:', (err as Error)?.message || err);
     }
   } else if (agent === 'claude') {
-    const resolved = resolveClaudeModelFallback(model);
-    effectiveModel = resolved.model;
-    if (resolved.fallbackFrom) {
-      console.warn(`[KrakenBridge] Modelo "${resolved.fallbackFrom}" incompatível com Claude Code CLI; usando fallback "${effectiveModel}".`);
-      modelFallbackNotice = `> ⚠️ **Aviso de Modelo:** O modelo \`${resolved.fallbackFrom}\` não é compatível com o **Claude Code CLI**. Usando automaticamente \`${effectiveModel}\`.\n\n`;
+    try {
+      const liveClaudeModels = await getLivingClaudeModels();
+      const resolved = resolveClaudeModelFallback(model, liveClaudeModels);
+      effectiveModel = resolved.model;
+      if (resolved.fallbackFrom) {
+        console.warn(`[KrakenBridge] Modelo "${resolved.fallbackFrom}" incompatível com Claude Code CLI; usando fallback "${effectiveModel}".`);
+        modelFallbackNotice = `> ⚠️ **Aviso de Modelo:** O modelo \`${resolved.fallbackFrom}\` não é compatível com o **Claude Code CLI**. Usando automaticamente \`${effectiveModel}\`.\n\n`;
+      }
+    } catch (err) {
+      console.warn('[KrakenBridge] Falha ao validar modelo no catálogo vivo do Claude:', (err as Error)?.message || err);
+      const resolved = resolveClaudeModelFallback(model);
+      effectiveModel = resolved.model;
+      if (resolved.fallbackFrom) {
+        modelFallbackNotice = `> ⚠️ **Aviso de Modelo:** O modelo \`${resolved.fallbackFrom}\` não é compatível com o **Claude Code CLI**. Usando automaticamente \`${effectiveModel}\`.\n\n`;
+      }
     }
   }
 
