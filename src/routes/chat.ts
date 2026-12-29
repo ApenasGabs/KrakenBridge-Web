@@ -439,6 +439,9 @@ chatRouter.post('/', async (req: Request, res: Response) => {
       console.warn('[KrakenBridge] Falha ao validar modelo no catálogo vivo do Claude:', (err as Error)?.message || err);
       const resolved = resolveClaudeModelFallback(model);
       effectiveModel = resolved.model;
+      if (resolved.fallbackFrom) {
+        modelFallbackNotice = `> ⚠️ **Aviso de Modelo:** O modelo \`${resolved.fallbackFrom}\` não é compatível com o **Claude Code CLI**. Usando automaticamente \`${effectiveModel}\`.\n\n`;
+      }
     }
   }
 

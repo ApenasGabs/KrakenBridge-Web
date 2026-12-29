@@ -223,10 +223,10 @@ export const getLivingAgyModels = async (): Promise<ModelItem[]> => {
   return fetchAgyModelsFromCli(agyVersion);
 }
 
-export const invalidateModelsCache = (): void => {
+export const invalidateModelsCache = async (clearDisk = true): Promise<void> => {
   cachedModels = null;
   lastModelsCheck = 0;
-  invalidateClaudeModelsCache();
+  await invalidateClaudeModelsCache({ clearDisk });
 };
 
 // Listagem dinâmica de modelos suportados por cada agente

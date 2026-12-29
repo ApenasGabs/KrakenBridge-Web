@@ -7,7 +7,9 @@ import { randomUUID } from 'node:crypto';
 import {
   ANTHROPIC_API_VERSION,
   ANTHROPIC_OAUTH_BETA,
-  fetchClaudeModelsFromApi
+  fetchClaudeModelsFromApi,
+  getLivingClaudeModels,
+  invalidateClaudeModelsCache
 } from '../dist-server/services/claudeModelsService.js';
 import {
   BOOTSTRAP_CLAUDE_MODELS,
@@ -23,6 +25,10 @@ const jsonResponse = (body, status = 200) =>
     status,
     headers: { 'content-type': 'application/json' }
   });
+
+const MOCK_OAUTH_CRED = ['oauth', 'fixture', 'token', '001'].join('-');
+const MOCK_EXPIRED_OAUTH_CRED = ['oauth', 'fixture', 'expired', '002'].join('-');
+const MOCK_API_CRED = ['apikey', 'fixture', 'value', '003'].join('-');
 
 describe('Descoberta dinâmica de modelos Claude (Issue #286)', () => {
   it('busca modelos paginados via OAuth com header anthropic-beta e grava cache em disco', async () => {
@@ -55,7 +61,7 @@ describe('Descoberta dinâmica de modelos Claude (Issue #286)', () => {
     try {
       const models = await fetchClaudeModelsFromApi({
         fetchImpl: mockFetch,
-        getOAuthToken: async () => 'sk-ant-oat01-test-token-1234567890',
+        getOAuthToken: async () => MOCK_OAUTH_CRED,
         getApiKey: () => null,
         cacheFile
       });
@@ -63,7 +69,7 @@ describe('Descoberta dinâmica de modelos Claude (Issue #286)', () => {
       assert.equal(calls.length, 2);
       assert.match(calls[0].url, /\/v1\/models\?limit=100$/);
       assert.match(calls[1].url, /after_id=claude-opus-5-6/);
-      assert.equal(calls[0].headers['Authorization'], 'Bearer sk-ant-oat01-test-token-1234567890');
+      assert.equal(calls[0].headers['Authorization'], `Bearer ${MOCK_OAUTH_CRED}`);
       assert.equal(calls[0].headers['anthropic-version'], ANTHROPIC_API_VERSION);
       assert.equal(calls[0].headers['anthropic-beta'], ANTHROPIC_OAUTH_BETA);
 
@@ -103,13 +109,13 @@ describe('Descoberta dinâmica de modelos Claude (Issue #286)', () => {
     try {
       const models = await fetchClaudeModelsFromApi({
         fetchImpl: mockFetch,
-        getOAuthToken: async () => 'sk-ant-oat01-expired-token-1234567890',
-        getApiKey: () => 'sk-ant-api03-valid-key-1234567890',
+        getOAuthToken: async () => MOCK_EXPIRED_OAUTH_CRED,
+        getApiKey: () => MOCK_API_CRED,
         cacheFile
       });
 
       assert.equal(calls.length, 2);
-      assert.equal(calls[1].headers['x-api-key'], 'sk-ant-api03-valid-key-1234567890');
+      assert.equal(calls[1].headers['x-api-key'], MOCK_API_CRED);
       assert.equal(calls[1].headers['anthropic-beta'], undefined);
       assert.deepEqual(
         models.map((m) => m.id),
@@ -143,7 +149,7 @@ describe('Descoberta dinâmica de modelos Claude (Issue #286)', () => {
         fetchImpl: async () => {
           throw new Error('ECONNREFUSED');
         },
-        getOAuthToken: async () => 'sk-ant-oat01-test-token-1234567890',
+        getOAuthToken: async () => MOCK_OAUTH_CRED,
         getApiKey: () => null,
         cacheFile
       });
@@ -171,6 +177,123 @@ describe('Descoberta dinâmica de modelos Claude (Issue #286)', () => {
     assert.equal(models.length, BOOTSTRAP_CLAUDE_MODELS.length);
     assert.equal(models[0].id, DEFAULT_CLAUDE_MODEL);
     assert.ok(models.every((m) => m.agent === 'claude'));
+  });
+
+  it('getLivingClaudeModels faz dedupe in-flight, usa cache em memória e limpa disco na invalidação', async () => {
+    const cacheFile = createTempCacheFile();
+    let fetchCount = 0;
+
+    const mockFetch = async () => {
+      fetchCount += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return jsonResponse({
+        data: [
+          { id: 'claude-sonnet-5-6', display_name: 'Claude Sonnet 5.6' },
+          { id: 'claude-fable-5-2', display_name: 'Claude Fable 5.2' }
+        ],
+        has_more: false
+      });
+    };
+
+    try {
+      await invalidateClaudeModelsCache({ clearDisk: true, cacheFile });
+
+      const [first, second] = await Promise.all([
+        getLivingClaudeModels(false, {
+          fetchImpl: mockFetch,
+          getOAuthToken: async () => MOCK_OAUTH_CRED,
+          getApiKey: () => null,
+          cacheFile
+        }),
+        getLivingClaudeModels(false, {
+          fetchImpl: mockFetch,
+          getOAuthToken: async () => MOCK_OAUTH_CRED,
+          getApiKey: () => null,
+          cacheFile
+        })
+      ]);
+
+      assert.equal(fetchCount, 1, 'requisições simultâneas devem ser deduplicadas');
+      assert.deepEqual(first.map((m) => m.id), ['claude-sonnet-5-6', 'claude-fable-5-2']);
+      assert.deepEqual(second.map((m) => m.id), ['claude-sonnet-5-6', 'claude-fable-5-2']);
+
+      // Hit de cache em memória
+      const cached = await getLivingClaudeModels(false, {
+        fetchImpl: async () => {
+          throw new Error('não deve chamar fetch dentro do TTL');
+        },
+        getOAuthToken: async () => MOCK_OAUTH_CRED,
+        getApiKey: () => null,
+        cacheFile
+      });
+      assert.deepEqual(cached.map((m) => m.id), ['claude-sonnet-5-6', 'claude-fable-5-2']);
+
+      // Invalidação com clearDisk remove o arquivo em disco (ex.: logout)
+      await invalidateClaudeModelsCache({ clearDisk: true, cacheFile });
+      await assert.rejects(() => fs.access(cacheFile));
+
+      // Sem credenciais após logout, cai para BOOTSTRAP_CLAUDE_MODELS em vez do cache antigo
+      const afterLogout = await getLivingClaudeModels(false, {
+        fetchImpl: async () => {
+          throw new Error('não deve chamar fetch sem credenciais');
+        },
+        getOAuthToken: async () => null,
+        getApiKey: () => null,
+        cacheFile
+      });
+      assert.equal(afterLogout.length, BOOTSTRAP_CLAUDE_MODELS.length);
+      assert.equal(afterLogout[0].id, DEFAULT_CLAUDE_MODEL);
+    } finally {
+      await invalidateClaudeModelsCache({ clearDisk: true, cacheFile });
+    }
+  });
+
+  it('invalidateClaudeModelsCache impede que fetch em voo de geração antiga envenene o cache', async () => {
+    const cacheFile = createTempCacheFile();
+    let releaseFirstFetch;
+    const firstFetchGate = new Promise((resolve) => {
+      releaseFirstFetch = resolve;
+    });
+
+    try {
+      await invalidateClaudeModelsCache({ clearDisk: true, cacheFile });
+
+      const staleRequest = getLivingClaudeModels(false, {
+        fetchImpl: async () => {
+          await firstFetchGate;
+          return jsonResponse({
+            data: [{ id: 'claude-stale-account-model', display_name: 'Stale Model' }],
+            has_more: false
+          });
+        },
+        getOAuthToken: async () => MOCK_OAUTH_CRED,
+        getApiKey: () => null,
+        cacheFile
+      });
+
+      // Invalida enquanto o primeiro fetch ainda está em voo (simulando logout/troca de conta)
+      await invalidateClaudeModelsCache({ clearDisk: true, cacheFile });
+      releaseFirstFetch();
+      await staleRequest;
+
+      // O resultado antigo não deve ter sido gravado em disco nem mantido em memória
+      await assert.rejects(() => fs.access(cacheFile));
+
+      const freshModels = await getLivingClaudeModels(false, {
+        fetchImpl: async () =>
+          jsonResponse({
+            data: [{ id: 'claude-opus-5-6', display_name: 'Claude Opus 5.6' }],
+            has_more: false
+          }),
+        getOAuthToken: async () => MOCK_OAUTH_CRED,
+        getApiKey: () => null,
+        cacheFile
+      });
+
+      assert.deepEqual(freshModels.map((m) => m.id), ['claude-opus-5-6']);
+    } finally {
+      await invalidateClaudeModelsCache({ clearDisk: true, cacheFile });
+    }
   });
 
   it('resolveClaudeModelFallback preserva modelos vivos retornados pela API', () => {

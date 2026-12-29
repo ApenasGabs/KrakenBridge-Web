@@ -40,15 +40,39 @@ export interface ClaudeModelsFetcherDeps {
   getApiKey?: () => string | null;
   cacheFile?: string;
   timeoutMs?: number;
+  shouldPersistDisk?: () => boolean;
+}
+
+export interface InvalidateClaudeCacheOptions {
+  clearDisk?: boolean;
+  cacheFile?: string;
 }
 
 let cachedClaudeModels: ModelItem[] | null = null;
 let lastClaudeModelsCheck = 0;
 let inflightClaudeFetch: Promise<ModelItem[]> | null = null;
+let cacheGeneration = 0;
 
-export const invalidateClaudeModelsCache = (): void => {
+/**
+ * Invalida o cache em memória, incrementa a geração para evitar que fetches em voo
+ * envenenem o cache recém-invalidado e opcionalmente remove o cache em disco.
+ */
+export const invalidateClaudeModelsCache = async (
+  options: InvalidateClaudeCacheOptions = {}
+): Promise<void> => {
+  cacheGeneration += 1;
   cachedClaudeModels = null;
   lastClaudeModelsCheck = 0;
+  inflightClaudeFetch = null;
+
+  if (options.clearDisk) {
+    const targetFile = options.cacheFile || CLAUDE_MODELS_CACHE_FILE;
+    try {
+      await fs.rm(targetFile, { force: true });
+    } catch (err) {
+      console.debug('[KrakenBridge] Falha ao remover cache de modelos Claude em disco:', (err as Error)?.message || err);
+    }
+  }
 };
 
 const readDiskClaudeModelsCache = async (cacheFile: string): Promise<ModelItem[] | null> => {
@@ -108,22 +132,23 @@ const fetchPaginatedModels = async (
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    let res: Response;
+    let body: AnthropicModelsResponse;
     try {
-      res = await fetchImpl(url.toString(), {
+      const res = await fetchImpl(url.toString(), {
         method: 'GET',
         headers,
         signal: controller.signal
       });
+
+      if (!res.ok) {
+        return { ok: false, status: res.status, models: [] };
+      }
+
+      body = (await res.json()) as AnthropicModelsResponse;
     } finally {
       clearTimeout(timer);
     }
 
-    if (!res.ok) {
-      return { ok: false, status: res.status, models: [] };
-    }
-
-    const body = (await res.json()) as AnthropicModelsResponse;
     const entries = Array.isArray(body?.data) ? body.data : [];
 
     for (const entry of entries) {
@@ -161,6 +186,7 @@ export const fetchClaudeModelsFromApi = async (
   });
   const cacheFile = deps.cacheFile || CLAUDE_MODELS_CACHE_FILE;
   const timeoutMs = deps.timeoutMs ?? FETCH_TIMEOUT_MS;
+  const shouldPersistDisk = deps.shouldPersistDisk || (() => true);
 
   const attempts: Array<{ source: 'oauth' | 'api_key'; headers: Record<string, string> }> = [];
 
@@ -195,7 +221,9 @@ export const fetchClaudeModelsFromApi = async (
     try {
       const result = await fetchPaginatedModels(attempt.headers, fetchImpl, timeoutMs);
       if (result.ok && result.models.length > 0) {
-        await writeDiskClaudeModelsCache(cacheFile, result.models, attempt.source);
+        if (shouldPersistDisk()) {
+          await writeDiskClaudeModelsCache(cacheFile, result.models, attempt.source);
+        }
         return result.models;
       }
       console.warn(
@@ -220,23 +248,36 @@ export const fetchClaudeModelsFromApi = async (
 /**
  * Retorna a lista viva de modelos do Claude com cache em memória (60s) e dedupe in-flight.
  */
-export const getLivingClaudeModels = async (forceRefresh = false): Promise<ModelItem[]> => {
+export const getLivingClaudeModels = async (
+  forceRefresh = false,
+  deps?: ClaudeModelsFetcherDeps
+): Promise<ModelItem[]> => {
   const now = Date.now();
   if (!forceRefresh && cachedClaudeModels && cachedClaudeModels.length > 0 && now - lastClaudeModelsCheck < MEMORY_CACHE_TTL_MS) {
     return cachedClaudeModels;
   }
 
-  if (inflightClaudeFetch) {
+  if (!forceRefresh && inflightClaudeFetch) {
     return inflightClaudeFetch;
   }
 
-  inflightClaudeFetch = fetchClaudeModelsFromApi();
+  const generation = cacheGeneration;
+  const fetchPromise = fetchClaudeModelsFromApi({
+    ...deps,
+    shouldPersistDisk: () => generation === cacheGeneration
+  });
+  inflightClaudeFetch = fetchPromise;
+
   try {
-    const models = await inflightClaudeFetch;
-    cachedClaudeModels = models;
-    lastClaudeModelsCheck = Date.now();
+    const models = await fetchPromise;
+    if (generation === cacheGeneration) {
+      cachedClaudeModels = models;
+      lastClaudeModelsCheck = Date.now();
+    }
     return models;
   } finally {
-    inflightClaudeFetch = null;
+    if (inflightClaudeFetch === fetchPromise) {
+      inflightClaudeFetch = null;
+    }
   }
 };

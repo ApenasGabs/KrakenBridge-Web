@@ -468,7 +468,7 @@ authRouter.post('/claude/submit-code', async (req: Request, res: Response) => {
     }
     const result = await claudeAuthService.submitCode(code);
     if (result.success) {
-      invalidateModelsCache();
+      await invalidateModelsCache(true);
     }
     res.status(result.success ? 200 : 400).json(result);
   } catch (err) {
@@ -485,7 +485,7 @@ authRouter.post('/claude/submit-code', async (req: Request, res: Response) => {
 authRouter.post('/claude/logout', async (_req: Request, res: Response) => {
   try {
     const result = await claudeAuthService.logout();
-    invalidateModelsCache();
+    await invalidateModelsCache(true);
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
@@ -498,7 +498,7 @@ authRouter.post('/keys', async (req: Request, res: Response) => {
   if (geminiApiKey) process.env.GEMINI_API_KEY = geminiApiKey.trim();
   if (anthropicApiKey) {
     process.env.ANTHROPIC_API_KEY = anthropicApiKey.trim();
-    invalidateModelsCache();
+    await invalidateModelsCache(true);
   }
   if (openaiApiKey) process.env.OPENAI_API_KEY = openaiApiKey.trim();
   if (groqApiKey) process.env.GROQ_API_KEY = groqApiKey.trim();
