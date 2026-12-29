@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { OptionsBar } from '../OptionsBar';
+import { DEFAULT_CLAUDE_MODEL } from '../../../constants/models';
 import type { ChatOptions } from '../../../types';
 
 describe('OptionsBar Component - Engine & Model Separation (Issue #170)', () => {
@@ -67,11 +68,11 @@ describe('OptionsBar Component - Engine & Model Separation (Issue #170)', () => 
     );
 
     const modelSelect = screen.getByTestId('options-model-select');
-    fireEvent.change(modelSelect, { target: { value: 'claude-3-7-sonnet-20250219' } });
+    fireEvent.change(modelSelect, { target: { value: DEFAULT_CLAUDE_MODEL } });
 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: 'claude-3-7-sonnet-20250219',
+        model: DEFAULT_CLAUDE_MODEL,
         agent: 'claude'
       })
     );
@@ -94,7 +95,7 @@ describe('OptionsBar Component - Engine & Model Separation (Issue #170)', () => 
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
         agent: 'claude',
-        model: 'claude-3-7-sonnet-20250219'
+        model: DEFAULT_CLAUDE_MODEL
       })
     );
   });
@@ -106,7 +107,7 @@ describe('OptionsBar Component - Engine & Model Separation (Issue #170)', () => 
         options={{
           ...defaultOptions,
           agent: 'claude',
-          model: 'claude-3-7-sonnet-20250219'
+          model: DEFAULT_CLAUDE_MODEL
         }}
         availableModels={[]}
         onChange={onChange}

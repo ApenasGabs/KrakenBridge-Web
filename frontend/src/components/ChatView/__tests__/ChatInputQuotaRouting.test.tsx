@@ -190,13 +190,13 @@ describe('ChatInput - Smart Quota Routing & Model Selection UI (Issue #112)', ()
 
     // Tags de motor
     expect(screen.getByTestId('model-engine-tag-gemini-4-hydrogen-high')).toHaveTextContent('AGY');
-    expect(screen.getByTestId('model-engine-tag-claude-3-7-sonnet-20250219')).toHaveTextContent('Claude');
+    expect(screen.getByTestId('model-engine-tag-claude-sonnet-5-6')).toHaveTextContent('Claude');
 
-    // Clica no Claude 3.7 Sonnet (Claude Code CLI)
-    const claudeCliBtn = screen.getByText('Claude 3.7 Sonnet');
+    // Clica no Claude Sonnet 5.6 (Claude Code CLI)
+    const claudeCliBtn = screen.getByText('Claude Sonnet 5.6');
     fireEvent.click(claudeCliBtn);
 
-    expect(onModelChangeMock).toHaveBeenCalledWith('claude-3-7-sonnet-20250219', 'claude');
+    expect(onModelChangeMock).toHaveBeenCalledWith('claude-sonnet-5-6', 'claude');
 
     // Re-renderiza com currentAgent="claude"
     rerender(
@@ -206,7 +206,7 @@ describe('ChatInput - Smart Quota Routing & Model Selection UI (Issue #112)', ()
         onSubmit={vi.fn()}
         onStop={vi.fn()}
         isLoading={false}
-        currentModel="claude-3-7-sonnet-20250219"
+        currentModel="claude-sonnet-5-6"
         currentAgent="claude"
         onModelChange={onModelChangeMock}
       />

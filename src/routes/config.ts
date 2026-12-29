@@ -3,7 +3,8 @@ import path from 'path';
 import fs from 'fs/promises';
 import { spawn } from 'child_process';
 import type { ModelsMap, ModelItem } from '../types/config.js';
-import { BOOTSTRAP_AGY_MODELS, CLAUDE_MODELS } from '../config/models.js';
+import { BOOTSTRAP_AGY_MODELS } from '../config/models.js';
+import { getLivingClaudeModels, invalidateClaudeModelsCache } from '../services/claudeModelsService.js';
 
 export const configRouter = Router();
 
@@ -222,13 +223,21 @@ export const getLivingAgyModels = async (): Promise<ModelItem[]> => {
   return fetchAgyModelsFromCli(agyVersion);
 }
 
+export const invalidateModelsCache = (): void => {
+  cachedModels = null;
+  lastModelsCheck = 0;
+  invalidateClaudeModelsCache();
+};
+
 // Listagem dinâmica de modelos suportados por cada agente
-configRouter.get('/models', async (_req: Request, res: Response) => {
+configRouter.get('/models', async (req: Request, res: Response) => {
+  const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true' || req.query.force === 'true';
   const now = Date.now();
   const agyVersion = await getAgyVersion();
 
   // Se o cache tiver menos de 60 segundos e a versão do agy não mudou, retorna direto
   if (
+    !forceRefresh &&
     cachedModels &&
     now - lastModelsCheck < 60000 &&
     (!agyVersion || cachedAgyVersion === agyVersion)
@@ -236,15 +245,18 @@ configRouter.get('/models', async (_req: Request, res: Response) => {
     return res.json(cachedModels);
   }
 
-  const agyModels = await fetchAgyModelsFromCli(agyVersion);
+  const [agyModels, claudeModels] = await Promise.all([
+    fetchAgyModelsFromCli(agyVersion),
+    getLivingClaudeModels(forceRefresh)
+  ]);
 
   cachedModels = {
     antigravity: agyModels.map(m => ({ ...m, agent: 'antigravity' })),
-    claude: CLAUDE_MODELS.map(m => ({ ...m, agent: 'claude' })),
+    claude: claudeModels.map(m => ({ ...m, agent: 'claude' })),
     aider: [
       { id: 'gpt-4o', name: 'OpenAI GPT-4o', agent: 'aider' },
       { id: 'o3-mini', name: 'OpenAI o3-mini', agent: 'aider' },
-      { id: 'claude-3-5-sonnet', name: 'Claude 3.5 Sonnet', agent: 'aider' },
+      { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', agent: 'aider' },
       { id: 'deepseek-chat', name: 'DeepSeek V3', agent: 'aider' }
     ]
   };
